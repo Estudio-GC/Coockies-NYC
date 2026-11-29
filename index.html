@@ -566,8 +566,11 @@ V.stock.live=()=>{
   if(conteoMode)$('#k-save').onclick=async()=>{const f=$('#k-f').value,I={},P={},det=[];let dv=0;
     if($('#k-t').value==='inicial'){if(!f)return flash($('#k-msg'),'Elegí la fecha',false);const b=$('#k-save');b.disabled=true;
       try{const vi=el=>el?(el.value===''?0:num(el.value)):0;
-        for(const i of insList()){if(i.controla===false)continue;const el=document.querySelector(`[data-ci="${CSS.escape(i.id)}"]`);await upd('insumos',i.id,{stockInicial:vi(el)})}
-        for(const p of arr('productos')){const el=document.querySelector(`[data-cp="${CSS.escape(p.id)}"]`);await upd('productos',p.id,{stockInicial:vi(el)})}
+        /* leer TODOS los valores antes de grabar: cada grabación redibuja la tabla */
+        const VI=insList().filter(i=>i.controla!==false).map(i=>[i.id,vi(document.querySelector(`[data-ci="${CSS.escape(i.id)}"]`))]);
+        const VP=arr('productos').map(p=>[p.id,vi(document.querySelector(`[data-cp="${CSS.escape(p.id)}"]`))]);
+        for(let k=0;k<VI.length;k++){flash($('#k-msg'),`Guardando ${k+1} de ${VI.length+VP.length}…`);await upd('insumos',VI[k][0],{stockInicial:VI[k][1]})}
+        for(let k=0;k<VP.length;k++){flash($('#k-msg'),`Guardando ${VI.length+k+1} de ${VI.length+VP.length}…`);await upd('productos',VP[k][0],{stockInicial:VP[k][1]})}
         CFG={...CFG,fechaBase:f,inicialCargado:true};await db.doc('config/general').set({...CFG});
         conteoMode=false;$('#s-cnt').textContent='Cargar conteo físico';V.stock.live()}catch(err){b.disabled=false;fail(err,$('#k-msg'))}return}
     document.querySelectorAll('[data-ci]').forEach(el=>{if(el.value!==''){const k=el.dataset.ci,r=st.I[k],real=num(el.value);I[k]=real;const dif=real-r.teo;dv+=dif*pu(k);det.push({id:k,nombre:ins(k).nombre,teo:r.teo,real,dif,valor:dif*pu(k)})}});
