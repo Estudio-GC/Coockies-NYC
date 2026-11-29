@@ -143,7 +143,7 @@ details summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script>
 {
-const TABS=[['inicio','Inicio'],['ventas','Ventas'],['pedidos','Pedidos'],['produccion','Producción'],['compras','Compras y gastos'],['stock','Stock'],['costos','Costos y precios'],['clientes','Clientes'],['resultados','Resultados'],['config','Ajustes']];
+const TABS=[['inicio','Inicio'],['pedidos','Pedidos'],['ventas','Ventas'],['produccion','Producción'],['compras','Compras y gastos'],['stock','Stock'],['costos','Costos y precios'],['clientes','Clientes'],['resultados','Resultados'],['config','Ajustes']];
 const COLS=['insumos','productos','clientes','ventas','pedidos','produccion','compras','gastos','regalos','conteos'];
 const D={};COLS.forEach(c=>D[c]=new Map());
 let CFG={fechaBase:'2026-11-30',margenObjetivo:0.6,alicuota:0,negocio:'Cookies NYC'};
@@ -425,22 +425,22 @@ V.pedidos.live=()=>{
   $('#p-list').onclick=e=>{const d=e.target.dataset;if(d.dp)armDelete(e.target,()=>del('pedidos',d.dp))};
 };
 
-V.produccion=()=>`<h1>Producción</h1><p class="sub">Hornear, armar pedidos y controlar el rendimiento. Cada horneada descuenta ingredientes; cada pedido armado descuenta cookies, cajas, papel parafinado y stickers.</p>
+V.produccion=()=>`<h1>Producción</h1><p class="sub">Elaborar, armar pedidos y controlar el rendimiento. Cada elaboración descuenta ingredientes; cada pedido armado descuenta cookies, cajas, papel parafinado y stickers.</p>
  <div class="grid2 even mb"><div class="panel"><h2>Pedidos por armar</h2><div id="h-ped" class="scroll"></div></div>
- <div class="panel"><h2>Qué hay que hornear</h2><p class="note">Pedidos pendientes contra stock teórico de cookies.</p><div id="h-need" class="scroll"></div></div></div>
- <div class="grid2"><div class="panel tint"><h2>Nueva horneada</h2><form id="fh">
+ <div class="panel"><h2>Qué hay que elaborar</h2><p class="note">Pedidos pendientes contra stock teórico de cookies.</p><div id="h-need" class="scroll"></div></div></div>
+ <div class="grid2"><div class="panel tint"><h2>Nueva tanda de elaboración</h2><form id="fh">
  <div class="row"><div><label for="h-f">Fecha</label><input id="h-f" type="date" value="${today()}"></div><div><label for="h-p">Sabor</label><select id="h-p">${prodOpts()}</select></div></div>
  <div class="row"><div><label for="h-t">Tandas</label><input id="h-t" type="number" min="0.25" step="0.25" value="1"></div><div><label for="h-u">Unidades obtenidas</label><input id="h-u" type="number" min="0" step="1"></div></div>
  <div id="h-prev" class="mb"></div><div class="mb"><label for="h-o">Observaciones</label><input id="h-o"></div>
- <div class="acts"><button class="b">Guardar horneada</button><span id="h-msg"></span></div></form></div>
- <div class="panel"><div class="flex mb"><h2 style="margin:0">Horneadas</h2><select id="h-mes" style="width:auto">${meses().map(m=>`<option value="${m}">${fym(m)}</option>`).join('')}</select></div><div id="h-list" class="scroll"></div></div></div>`;
+ <div class="acts"><button class="b">Guardar elaboración</button><span id="h-msg"></span></div></form></div>
+ <div class="panel"><div class="flex mb"><h2 style="margin:0">Elaboraciones</h2><select id="h-mes" style="width:auto">${meses().map(m=>`<option value="${m}">${fym(m)}</option>`).join('')}</select></div><div id="h-list" class="scroll"></div></div></div>`;
 V.produccion.mount=()=>{
   const prev=()=>{const p=prod($('#h-p').value),t=num($('#h-t').value);if(!p)return;const teo=t*(p.unidadesTanda||1);$('#h-u').placeholder=fn(teo)+' teóricas';
     const c=consumoTandas(p,t),st=stock();
     $('#h-prev').innerHTML=`<details><summary>Consumo de ingredientes (${fn(teo)} u teóricas · costo ${fm(costo(p).masa*teo)})</summary><table>${Object.entries(c).map(([k,q])=>{const s=st.I[k];const low=s&&s.controla&&s.teo<q;return`<tr><td>${esc(ins(k)?.nombre||k)}</td><td class="n">${fn(q,2)} ${esc(ins(k)?.unidad||'')}</td><td class="n">${s&&s.controla?'stock '+fn(s.teo):''}</td><td>${low?'<span class="tag bad">No alcanza</span>':''}</td></tr>`}).join('')}</table></details>`};
   ['#h-p','#h-t'].forEach(s=>$(s).oninput=prev);prev();
   $('#fh').onsubmit=async e=>{e.preventDefault();const msg=$('#h-msg');const p=prod($('#h-p').value),t=num($('#h-t').value);const teo=t*(p.unidadesTanda||1);const u=$('#h-u').value===''?teo:num($('#h-u').value);
-    try{await save('produccion',{fecha:$('#h-f').value,producto:p.id,nombre:p.nombre,tandas:t,unidades:u,teoricas:teo,consumo:consumoTandas(p,t),costoTotal:costo(p).masa*teo,obs:$('#h-o').value});$('#h-u').value='';$('#h-o').value='';flash(msg,'Horneada guardada')}catch(err){fail(err,msg)}};
+    try{await save('produccion',{fecha:$('#h-f').value,producto:p.id,nombre:p.nombre,tandas:t,unidades:u,teoricas:teo,consumo:consumoTandas(p,t),costoTotal:costo(p).masa*teo,obs:$('#h-o').value});$('#h-u').value='';$('#h-o').value='';flash(msg,'Elaboración guardada')}catch(err){fail(err,msg)}};
   $('#h-mes').onchange=V.produccion.live;
 };
 V.produccion.live=()=>{
@@ -456,7 +456,7 @@ V.produccion.live=()=>{
   const m=$('#h-mes')?.value||ym(today());
   const L=arr('produccion').filter(x=>ym(x.fecha)===m).sort((a,b)=>b.fecha.localeCompare(a.fecha));
   const tu=L.reduce((s,x)=>s+x.unidades,0),tt=L.reduce((s,x)=>s+x.teoricas,0);
-  $('#h-list').innerHTML=L.length?`<table><thead><tr><th>Fecha</th><th>Sabor</th><th class="n">Tandas</th><th class="n">Unid.</th><th class="n">Teór.</th><th class="n">Rend.</th><th class="n">Costo/u</th><th></th></tr></thead>${L.map(x=>{const r=x.unidades/x.teoricas;return`<tr><td>${fd(x.fecha)}</td><td>${esc(x.nombre)}${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td><td class="n">${fn(x.tandas,2)}</td><td class="n">${fn(x.unidades)}</td><td class="n">${fn(x.teoricas)}</td><td class="n"><span class="tag ${r<0.95?'bad':r>1.02?'ok':''}">${fp(r)}</span></td><td class="n">${fm(x.costoTotal/(x.unidades||1))}</td><td><button class="b sm danger" data-dh="${esc(x.id)}">Borrar</button></td></tr>`}).join('')}<tr class="sum"><td colspan="3">Total</td><td class="n">${fn(tu)}</td><td class="n">${fn(tt)}</td><td class="n">${fp(tu/tt)}</td><td colspan="2"></td></tr></table>`:'<p class="muted">Sin horneadas este mes.</p>';
+  $('#h-list').innerHTML=L.length?`<table><thead><tr><th>Fecha</th><th>Sabor</th><th class="n">Tandas</th><th class="n">Unid.</th><th class="n">Teór.</th><th class="n">Rend.</th><th class="n">Costo/u</th><th></th></tr></thead>${L.map(x=>{const r=x.unidades/x.teoricas;return`<tr><td>${fd(x.fecha)}</td><td>${esc(x.nombre)}${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td><td class="n">${fn(x.tandas,2)}</td><td class="n">${fn(x.unidades)}</td><td class="n">${fn(x.teoricas)}</td><td class="n"><span class="tag ${r<0.95?'bad':r>1.02?'ok':''}">${fp(r)}</span></td><td class="n">${fm(x.costoTotal/(x.unidades||1))}</td><td><button class="b sm danger" data-dh="${esc(x.id)}">Borrar</button></td></tr>`}).join('')}<tr class="sum"><td colspan="3">Total</td><td class="n">${fn(tu)}</td><td class="n">${fn(tt)}</td><td class="n">${fp(tu/tt)}</td><td colspan="2"></td></tr></table>`:'<p class="muted">Sin elaboraciones este mes.</p>';
   $('#h-list').onclick=e=>{const id=e.target.dataset.dh;if(id)armDelete(e.target,()=>del('produccion',id))};
 };
 
@@ -473,7 +473,7 @@ V.compras=()=>`<h1>Compras y gastos</h1><p class="sub">Cargá cada ticket con un
  <div class="acts"><button class="b">Guardar gasto</button><span id="g-msg"></span></div></form></div></div>
  <div><div class="panel"><div class="flex mb"><h2 style="margin:0">Compras</h2><select id="c-mes" style="width:auto">${meses().map(m=>`<option value="${m}">${fym(m)}</option>`).join('')}</select>${expBtn('c-exp')}</div><div id="c-list" class="scroll"></div></div>
  <div class="panel mt"><h2>Gastos del mes</h2><div id="g-list" class="scroll"></div></div>
- <div class="panel mt"><h2>Imputación automática del mes</h2><p class="note">Huevos y electricidad según lo horneado (receta); cajas, papel parafinado y stickers según los pedidos armados. No hace falta cargarlos como gasto: ya están en el costo.</p><div id="i-list" class="scroll"></div></div></div></div>`;
+ <div class="panel mt"><h2>Imputación automática del mes</h2><p class="note">Huevos y electricidad según lo elaborado (receta); cajas, papel parafinado y stickers según los pedidos armados. No hace falta cargarlos como gasto: ya están en el costo.</p><div id="i-list" class="scroll"></div></div></div></div>`;
 V.compras.mount=()=>{
   const L=[{insumo:insList()[0]?.id,paquetes:1,contenido:ins(insList()[0]?.id)?.presentacion||1,total:0}];
   const box=$('#c-lines');
@@ -708,7 +708,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Precios siempre de lista; el pedido admite un descuento y un recargo en pesos.</li>
  <li>Cajas de hasta 4 cookies. Cada caja consume 1 caja, 1 papel parafinado y 1 sticker, y se descuentan al pasar el pedido a Armado. Los cuchareables usan su envase propio (bandeja, sticker y bolsa).</li>
  <li>Las cookies salen del stock al armar el pedido; la venta no vuelve a descontarlas.</li>
- <li>Huevos y electricidad se imputan por receta en cada horneada; cajas, papel y stickers por pedido armado. Se ven en Compras y en Resultados y ya están dentro del costo.</li>
+ <li>Huevos y electricidad se imputan por receta en cada elaboración; cajas, papel y stickers por pedido armado. Se ven en Compras y en Resultados y ya están dentro del costo.</li>
  <li>Recetas sin Mangas ni Papel Manteca.</li>
  <li>Stock inicial al 30/11/2026 = conteo de octubre de la planilla (provisorio). Cuenta lo posterior al inicio o al último conteo.</li>
  <li>Costo = último precio de compra. Cada venta guarda el costo del día, que es el CMV.</li>
