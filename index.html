@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#6a4028">
+<link rel="icon" type="image/png" href="img/icono-180.png">
+<link rel="apple-touch-icon" href="img/icono-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-title" content="Cookies NYC">
 <title>Gestión Cookies NYC</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -13,7 +18,7 @@
    COLOUR blanco, tinta chocolate, rosa sticker como acento, caramelo de apoyo
    TYPE Archivo 800 para títulos y cifras + Inter para texto
    LAYOUT barra superior con pestañas; cada pestaña: título, formulario a la izquierda, listado a la derecha; en teléfono todo apilado */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#17110d);--ink:light-dark(#2a1a12,#f3e9e1);--mut:light-dark(#76625a,#b8a79c);--line:light-dark(#eadfd8,#3a2c24);--soft:light-dark(#faf5f2,#211813);--pink:light-dark(#d93a72,#ff6b9b);--pinks:light-dark(#fde7ef,#3a1826);--car:light-dark(#b8742a,#e0a15a);--cars:light-dark(#f7ead9,#33251a);--ok:light-dark(#1f7a4d,#5fd39a);--oks:light-dark(#e3f4ea,#173226);--bad:light-dark(#b3261e,#ff8a80);--bads:light-dark(#fbe5e3,#3b1816);--s1:light-dark(#d93a72,#f05a8c);--s2:light-dark(#2f6fd0,#4f8fe6);--s3:light-dark(#b8742a,#d08a3c)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#17110d);--ink:light-dark(#2a1a12,#f3e9e1);--mut:light-dark(#76625a,#b8a79c);--line:light-dark(#eadfd8,#3a2c24);--soft:light-dark(#faf5f2,#211813);--pink:light-dark(#6a4028,#ffd255);--pinks:light-dark(#fff3cc,#3a2c12);--brand:#6a4028;--yel:#ffd255;--car:light-dark(#b8742a,#e0a15a);--cars:light-dark(#f7ead9,#33251a);--ok:light-dark(#1f7a4d,#5fd39a);--oks:light-dark(#e3f4ea,#173226);--bad:light-dark(#b3261e,#ff8a80);--bads:light-dark(#fbe5e3,#3b1816);--s1:light-dark(#6a4028,#ffd255);--s2:light-dark(#2f6fd0,#4f8fe6);--s3:light-dark(#d9a400,#d08a3c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
@@ -24,11 +29,13 @@ h3{font-size:16px;font-weight:600;margin:0 0 8px}
 p{margin:0 0 10px}
 .wrap{max-width:1280px;margin:0 auto;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 header{border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5}
-body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:6}
-.top{display:flex;align-items:center;gap:14px;padding-block:10px 0}
-.logo{font:800 18px Archivo,sans-serif;letter-spacing:-.02em;white-space:nowrap}
-.logo b{color:var(--pink)}
-.status{margin-left:auto;font-size:13px;color:var(--mut)}
+.brandbar{background:var(--brand);color:#fff}
+.checker{height:10px;background-color:var(--yel);background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2720%27 height=%2710%27%3E%3Cpath d=%27M5 0L10 5L5 10L0 5Z%27 fill=%27%23fff%27/%3E%3Cpath d=%27M15 0L20 5L15 10L10 5Z%27 fill=%27%236a4028%27/%3E%3C/svg%3E");background-size:20px 10px}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--brand);z-index:6}
+.top{display:flex;align-items:center;gap:14px;padding-block:6px}
+.logo{display:flex;align-items:center;gap:10px;font:600 13px Inter,sans-serif;color:rgba(255,255,255,.85);white-space:nowrap}
+.logo img{height:42px;width:auto;display:block}
+.status{margin-left:auto;font-size:13px;color:rgba(255,255,255,.85);text-align:right}
 nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding-top:6px}
 nav button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px 9px;font:500 14px Inter,sans-serif;color:var(--mut);cursor:pointer;white-space:nowrap}
 nav button[aria-current=page]{color:var(--ink);border-color:var(--pink)}
@@ -126,10 +133,10 @@ details summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 @media(max-width:600px){.wr{grid-template-columns:minmax(6em,7.5em) minmax(0,1fr) 5.5em}}
 </style>
 
-<header><div class="wrap">
-  <div class="top"><div class="logo">Cookies <b>NYC</b></div><div class="status" id="status">Conectando…</div></div>
-  <nav id="nav"></nav>
-</div></header>
+<header><div class="brandbar"><div class="wrap top"><div class="logo"><img src="img/logo-blanco.png" alt="The Cookies NYC by Anto"><span>Gestión</span></div><div class="status" id="status">Conectando…</div></div></div>
+  <div class="checker" aria-hidden="true"></div>
+  <div class="wrap"><nav id="nav"></nav></div>
+</header>
 <main class="wrap" id="main"><p class="muted">Cargando datos…</p></main>
 
 <script src="config.js"></script>
@@ -502,7 +509,7 @@ V.stock=()=>`<h1>Stock</h1><p class="sub">Stock teórico = último conteo físic
  <div class="flex mb"><button class="b" id="s-cnt">Cargar conteo físico</button><button class="b g" id="s-new">+ Nuevo insumo</button>${expBtn('s-exp')}<input class="search" id="s-q" placeholder="Buscar insumo"></div>
  <div id="s-form"></div>
  <div class="grid2 even"><div class="panel"><h2>Insumos y packaging</h2><div id="s-ins" class="scroll"></div></div>
- <div style="position:sticky;top:110px;align-self:start"><div class="panel"><h2>Cookies terminadas</h2><div id="s-prod" class="scroll"></div></div><div class="panel mt"><h2>Conteos registrados</h2><div id="s-cont" class="scroll"></div></div></div></div>`;
+ <div style="position:sticky;top:128px;align-self:start"><div class="panel"><h2>Cookies terminadas</h2><div id="s-prod" class="scroll"></div></div><div class="panel mt"><h2>Conteos registrados</h2><div id="s-cont" class="scroll"></div></div></div></div>`;
 let conteoMode=false;
 V.stock.mount=()=>{
   $('#s-cnt').onclick=()=>{conteoMode=!conteoMode;$('#s-cnt').textContent=conteoMode?'Cancelar conteo':'Cargar conteo físico';V.stock.live()};

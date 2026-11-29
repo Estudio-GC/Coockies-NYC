@@ -11,7 +11,7 @@ def rep(s, old, new, count=1):
 s = src
 s = rep(s, '<meta name="claude:viewport-fit-sides" content="cover">\n', '')
 if '<meta charset' not in s:
-    s = '<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n' + s
+    s = '<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<meta name="theme-color" content="#6a4028">\n<link rel="icon" type="image/png" href="img/icono-180.png">\n<link rel="apple-touch-icon" href="img/icono-180.png">\n<link rel="manifest" href="manifest.json">\n<meta name="apple-mobile-web-app-title" content="Cookies NYC">\n' + s
 s = rep(s, '<script>\n{', '<script src="config.js"></script>\n<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>\n<script>\n{')
 s = rep(s, '/* ---------- db ---------- */', adapter + '\n/* ---------- db ---------- */')
 s = rep(s, "  db=await claude.use('db');\n  try{dl=await claude.use('downloads')}catch(e){dl=null}\n  if(!db){$('#status').textContent='Sin conexión a datos';$('#main').innerHTML='<div class=\"err\">No se pudo abrir la base de datos de la app. Abrila desde claude.ai con tu cuenta.</div>';return}",
