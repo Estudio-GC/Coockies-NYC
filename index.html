@@ -512,8 +512,8 @@ V.stock=()=>`<h1>Stock</h1><p class="sub">Stock teórico = último conteo físic
  <div style="position:sticky;top:128px;align-self:start"><div class="panel"><h2>Cookies terminadas</h2><div id="s-prod" class="scroll"></div></div><div class="panel mt"><h2>Conteos registrados</h2><div id="s-cont" class="scroll"></div></div></div></div>`;
 let conteoMode=false;
 V.stock.mount=()=>{
-  $('#s-cnt').onclick=()=>{conteoMode=!conteoMode;$('#s-cnt').textContent=conteoMode?'Cancelar conteo':'Cargar conteo físico';V.stock.live()};
-  $('#s-q').oninput=V.stock.live;
+  $('#s-cnt').onclick=()=>{conteoMode=!conteoMode;$('#s-cnt').textContent=conteoMode?'Cancelar conteo':'Cargar conteo físico';V.stock.live(true)};
+  $('#s-q').oninput=()=>V.stock.live(true);
   $('#s-new').onclick=()=>insForm();
   $('#s-exp').onclick=()=>{const st=stock();csv('stock-'+today(),['Insumo','Unidad','Base','Compras','Consumo','Teórico','$/u','Valorizado'],insList().map(i=>{const r=st.I[i.id];return[i.nombre,i.unidad,r.base,r.compras,Math.round(r.consumo*100)/100,Math.round(r.teo*100)/100,i.precioU,Math.round(r.teo*i.precioU)]}))};
 };
@@ -538,7 +538,8 @@ function insForm(i){
   $('#fi').onsubmit=async e=>{e.preventDefault();const d={nombre:$('#i-n').value.trim(),unidad:$('#i-u').value,cat:$('#i-c').value,precioU:num($('#i-p').value),minimo:num($('#i-m').value),stockInicial:num($('#i-s').value),controla:$('#i-k').value==='1'};
     try{if(i.id)await upd('insumos',i.id,d);else{const id=d.nombre.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||undefined;await save('insumos',{...d,presentacion:1,fechaPrecio:''},D.insumos.has(id)?undefined:id)}$('#s-form').innerHTML=''}catch(err){fail(err,$('#i-msg'))}};
 }
-V.stock.live=()=>{
+V.stock.live=(force)=>{
+  if(conteoMode&&$('#k-save')&&force!==true)return;
   const st=stock(),q=($('#s-q')?.value||'').toLowerCase();
   $('#s-warn').innerHTML=(st.antes?`<div class="warn">Hay ${st.antes} movimientos con fecha igual o anterior al ${fd(CFG.fechaBase)}, inicio del stock teórico, y no se cuentan en el stock. Si empezaste antes, cambiá la fecha de inicio en Ajustes.</div>`:'')+(CFG.fechaBase==='2026-11-30'&&!CFG.inicialCargado?`<div class="warn">El stock inicial es provisorio: es el conteo de octubre de la planilla. Cargá el stock real con “Cargar conteo físico” y elegí el tipo “Stock inicial”.</div>`:'');
   const L=insList().filter(i=>i.nombre.toLowerCase().includes(q));
@@ -571,7 +572,9 @@ V.stock.live=()=>{
         const VP=arr('productos').map(p=>[p.id,vi(document.querySelector(`[data-cp="${CSS.escape(p.id)}"]`))]);
         for(let k=0;k<VI.length;k++){flash($('#k-msg'),`Guardando ${k+1} de ${VI.length+VP.length}…`);await upd('insumos',VI[k][0],{stockInicial:VI[k][1]})}
         for(let k=0;k<VP.length;k++){flash($('#k-msg'),`Guardando ${VI.length+k+1} de ${VI.length+VP.length}…`);await upd('productos',VP[k][0],{stockInicial:VP[k][1]})}
+        for(const c of arr('conteos').filter(c=>c.fecha<=f)){await del('conteos',c.id)}
         CFG={...CFG,fechaBase:f,inicialCargado:true};await db.doc('config/general').set({...CFG});
+        flash($('#k-msg'),'Stock inicial guardado');
         conteoMode=false;$('#s-cnt').textContent='Cargar conteo físico';V.stock.live()}catch(err){b.disabled=false;fail(err,$('#k-msg'))}return}
     document.querySelectorAll('[data-ci]').forEach(el=>{if(el.value!==''){const k=el.dataset.ci,r=st.I[k],real=num(el.value);I[k]=real;const dif=real-r.teo;dv+=dif*pu(k);det.push({id:k,nombre:ins(k).nombre,teo:r.teo,real,dif,valor:dif*pu(k)})}});
     document.querySelectorAll('[data-cp]').forEach(el=>{if(el.value!==''){const k=el.dataset.cp,r=st.P[k],real=num(el.value);P[k]=real;const c=costo(prod(k)).masa;const dif=real-r.teo;dv+=dif*c;det.push({id:k,nombre:prod(k).nombre,teo:r.teo,real,dif,valor:dif*c})}});
@@ -719,7 +722,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo.</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 29/11/2026 18:34</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 

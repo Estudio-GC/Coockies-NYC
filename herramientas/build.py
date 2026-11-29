@@ -19,9 +19,11 @@ s = rep(s, "  db=await claude.use('db');\n  try{dl=await claude.use('downloads')
 panel = '''
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo.</p><div id="a-rmsg"></div></div>`;'''
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: {{VERSION}}</p><div id="a-rmsg"></div></div>`;'''
 s = rep(s, 'Sin análisis tributario.</li></ul></div></div>`;', 'Sin análisis tributario.</li></ul></div></div>' + panel)
 s = rep(s, "V.config.mount=()=>{", "V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};")
 if '</html>' not in s:
     s += '\n</body>\n</html>\n'
+import datetime
+s = s.replace('{{VERSION}}', datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).strftime('%d/%m/%Y %H:%M'))
 out = pathlib.Path(sys.argv[2]); out.write_text(s, encoding='utf-8'); print('ok', len(s))
