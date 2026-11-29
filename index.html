@@ -527,8 +527,14 @@ function insForm(i){
   <div><label for="i-m">Stock mínimo</label><input id="i-m" type="number" step="any" value="${esc(i.minimo||0)}"></div>
   <div><label for="i-s">Stock inicial (al ${fd(CFG.fechaBase)})</label><input id="i-s" type="number" step="any" value="${esc(i.stockInicial||0)}"></div>
   <div><label for="i-k">Controla stock</label><select id="i-k"><option value="1">Sí</option><option value="0"${i.controla===false?' selected':''}>No (solo costo)</option></select></div></div>
-  <div class="acts"><button class="b">Guardar</button><button type="button" class="b g" id="i-x">Cerrar</button><span id="i-msg"></span></div></form></div>`;
+  <div class="acts"><button class="b">Guardar</button><button type="button" class="b g" id="i-x">Cerrar</button>${i.id?'<button type="button" class="b g" id="i-del" style="margin-left:auto">Eliminar insumo</button>':''}<span id="i-msg"></span></div></form></div>`;
   $('#i-x').onclick=()=>$('#s-form').innerHTML='';
+  if(i.id)$('#i-del').onclick=e=>{
+    if(['cajas','papel-parafinico','stickers','huevos','electricidad-1-kw-h'].includes(i.id))return flash($('#i-msg'),'Este insumo lo usa la app para el packaging o la imputación automática; no se puede eliminar.',false);
+    const usa=arr('productos').filter(p=>(p.receta||[]).some(r=>r[0]===i.id)||(p.packaging||[]).some(r=>r[0]===i.id)).map(p=>p.nombre);
+    if(usa.length)return flash($('#i-msg'),'Primero quitalo de la receta de: '+usa.join(', ')+' (en Costos y precios).',false);
+    armDelete(e.target,async()=>{try{await del('insumos',i.id);$('#s-form').innerHTML=''}catch(err){fail(err,$('#i-msg'))}});
+  };
   $('#fi').onsubmit=async e=>{e.preventDefault();const d={nombre:$('#i-n').value.trim(),unidad:$('#i-u').value,cat:$('#i-c').value,precioU:num($('#i-p').value),minimo:num($('#i-m').value),stockInicial:num($('#i-s').value),controla:$('#i-k').value==='1'};
     try{if(i.id)await upd('insumos',i.id,d);else{const id=d.nombre.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||undefined;await save('insumos',{...d,presentacion:1,fechaPrecio:''},D.insumos.has(id)?undefined:id)}$('#s-form').innerHTML=''}catch(err){fail(err,$('#i-msg'))}};
 }
