@@ -330,14 +330,14 @@ const expBtn=id=>`<button class="b g sm exp" id="${id}">Exportar CSV</button>`;
 
 /* ---------- items editor (pedidos, consumos) ---------- */
 function itemsEditor(box,items,onChange,modo='lista'){
-  const draw=()=>{box.innerHTML=items.map((it,k)=>`<div class="line"><select data-k="${k}" data-f="p">${prodOpts(it.p)}</select><input data-k="${k}" data-f="cant" type="number" min="1" step="1" value="${esc(it.cant)}" aria-label="Cantidad">${modo==='lista'?`<span class="note" data-sub="${k}"></span>`:'<span></span>'}<button type="button" class="x" data-del="${k}" title="Quitar">×</button></div>`).join('');subs();onChange()};
+  const draw=()=>{box.innerHTML=items.map((it,k)=>`<div class="line"><select data-k="${k}" data-f="p"><option value="" disabled${it.p?'':' selected'}>Seleccionar sabor</option>${prodOpts(it.p)}</select><input data-k="${k}" data-f="cant" type="number" min="1" step="1" value="${esc(it.cant)}" aria-label="Cantidad">${modo==='lista'?`<span class="note" data-sub="${k}"></span>`:'<span></span>'}<button type="button" class="x" data-del="${k}" title="Quitar">×</button></div>`).join('');subs();onChange()};
   const subs=()=>box.querySelectorAll('[data-sub]').forEach(el=>{const it=items[el.dataset.sub];el.textContent=fm(it.precio)+' × '+fn(it.cant)+' = '+fm(it.precio*it.cant)});
   box.oninput=e=>{const k=e.target.dataset.k,f=e.target.dataset.f;if(k==null)return;if(f==='p'){items[k].p=e.target.value;items[k].precio=prod(e.target.value)?.precio||0;draw();return}items[k][f]=Math.max(0,Math.round(num(e.target.value)));subs();onChange()};
   box.onchange=e=>{if(e.target.dataset.f==='p')box.oninput(e)};
   box.onclick=e=>{const k=e.target.dataset.del;if(k!=null){items.splice(k,1);draw()}};
   draw();return draw;
 }
-function newItem(){const p=prods()[0];return{p:p?.id,cant:1,precio:p?.precio||0}}
+function newItem(){return{p:'',cant:1,precio:0}}
 function cajasHTML(items){
   const a=armado(items);const cookies=[];items.forEach(it=>{const p=prod(it.p);if(enCaja(p))for(let k=0;k<it.cant&&cookies.length<400;k++)cookies.push(p.nombre)});
   const boxes=[];for(let b=0;b<a.cajas;b++)boxes.push(cookies.slice(b*XCAJA,b*XCAJA+XCAJA));
@@ -395,7 +395,7 @@ V.ventas=()=>`<h1>Ventas</h1><p class="sub">Las ventas salen de los pedidos arma
   <div class="panel mt"><h2>Consumos del mes</h2><div id="r-list" class="scroll"></div></div></div></div>`;
 V.ventas.mount=()=>{
   const mitems=[newItem()];
-  const mneed=()=>{const n={};mitems.filter(i=>i.cant>0).forEach(i=>n[i.p]=(n[i.p]||0)+i.cant);return n};
+  const mneed=()=>{const n={};mitems.filter(i=>i.cant>0&&i.p).forEach(i=>n[i.p]=(n[i.p]||0)+i.cant);return n};
   const mupd=()=>{const st=stock(),n=mneed(),s0=subtotal(mitems),d=num($('#m-d').value),r=num($('#m-r').value);
     const falt=Object.entries(n).filter(([k,q])=>(st.P[k]?.teo||0)<q);
     $('#m-stk').innerHTML=Object.keys(n).length?Object.entries(n).map(([k,q])=>{const sk=st.P[k]?.teo||0;return`<span class="tag ${sk<q?'bad':'ok'}" style="margin:0 6px 6px 0;display:inline-block">${esc(prod(k)?.nombre||k)}: horneadas ${fn(sk)}${sk<q?` · faltan ${fn(q-sk)}`:''}</span>`}).join(''):'';
@@ -405,7 +405,7 @@ V.ventas.mount=()=>{
   ['#m-d','#m-r'].forEach(x=>$(x).oninput=mupd);
   $('#m-add').onclick=()=>{mitems.push(newItem());mdraw()};
   $('#fm').onsubmit=async e=>{e.preventDefault();const msg=$('#m-msg');const st=stock(),n=mneed();
-    const it=mitems.filter(i=>i.cant>0).map(i=>({p:i.p,cant:i.cant,precio:prod(i.p)?.precio||0}));
+    const it=mitems.filter(i=>i.cant>0&&i.p).map(i=>({p:i.p,cant:i.cant,precio:prod(i.p)?.precio||0}));
     if(!it.length)return flash(msg,'Agregá al menos un sabor',false);
     const falt=Object.entries(n).filter(([k,q])=>(st.P[k]?.teo||0)<q);
     if(falt.length)return flash(msg,'No hay cookies horneadas suficientes de: '+falt.map(([k])=>prod(k)?.nombre||k).join(', '),false);
@@ -418,7 +418,7 @@ V.ventas.mount=()=>{
   const ritems=[newItem()];
   const rdraw=itemsEditor($('#r-items'),ritems,()=>{},'simple');
   $('#r-add').onclick=()=>{ritems.push(newItem());rdraw()};
-  $('#fr').onsubmit=async e=>{e.preventDefault();const msg=$('#r-msg');try{const it=ritems.filter(i=>i.cant>0).map(i=>({p:i.p,nombre:prod(i.p)?.nombre,cant:i.cant,costoU:costo(prod(i.p)).masa}));const a=armado(it);
+  $('#fr').onsubmit=async e=>{e.preventDefault();const msg=$('#r-msg');try{const it=ritems.filter(i=>i.cant>0&&i.p).map(i=>({p:i.p,nombre:prod(i.p)?.nombre,cant:i.cant,costoU:costo(prod(i.p)).masa}));if(!it.length)return flash(msg,'Agregá al menos un sabor',false);const a=armado(it);
     await save('regalos',{fecha:$('#r-f').value,motivo:$('#r-d').value,items:it,pack:a.pack,cajas:a.cajas,costoPack:a.costoPack});ritems.splice(0,ritems.length,newItem());rdraw();$('#r-d').value='';flash(msg,'Consumo guardado')}catch(err){fail(err,msg)}};
   $('#v-mes').onchange=V.ventas.live;
   $('#v-exp').onclick=()=>{const m=$('#v-mes').value;const rows=[];arr('ventas').filter(v=>ym(v.fecha)===m).forEach(v=>v.items.forEach((i,k)=>rows.push([fd(v.fecha),v.clienteId,v.clienteNombre,i.nombre,i.cant,i.precio,i.cant*i.precio,k?'':num(v.descuento),k?'':num(v.recargo),k?'':v.total,v.medio])));csv('ventas-'+m,['Fecha','ID cliente','Cliente','Sabor','Cantidad','Precio unit.','Subtotal','Descuento','Recargo','Total venta','Medio'],rows)};
@@ -450,13 +450,13 @@ V.pedidos=()=>`<h1>Pedidos</h1><p class="sub">Todo pedido nuevo entra como Pendi
  <div class="panel"><div class="flex mb"><h2 style="margin:0">Pedidos</h2><select id="p-fil" style="width:auto"><option value="abiertos">Abiertos</option><option value="Pendiente">Pendientes</option><option value="Armado">Armados</option><option value="Entregado">Entregados</option><option value="todos">Todos</option></select></div><div id="p-list" class="scroll"></div></div></div>`;
 V.pedidos.mount=()=>{
   const items=[newItem()];
-  const upd2=()=>{const s=subtotal(items),d=num($('#p-d').value),r=num($('#p-r').value);$('#p-cajas').innerHTML=cajasHTML(items);
+  const upd2=()=>{const s=subtotal(items),d=num($('#p-d').value),r=num($('#p-r').value);$('#p-cajas').innerHTML=cajasHTML(items.filter(i=>i.p));
     $('#p-tot').innerHTML=`<div><span>Subtotal</span><span>${fm(s)}</span></div>${d?`<div><span>Descuento</span><span>−${fm(d)}</span></div>`:''}${r?`<div><span>Recargo</span><span>+${fm(r)}</span></div>`:''}<div class="t"><span>Total</span><span>${fm(s-d+r)}</span></div>`};
   const draw=itemsEditor($('#p-items'),items,upd2);
   ['#p-d','#p-r'].forEach(s=>$(s).oninput=upd2);
   $('#p-add').onclick=()=>{items.push(newItem());draw()};
   $('#p-c').oninput=e=>{const c=parseCli(e.target.value);$('#p-cn').textContent=c.id?`Cliente ${c.id}`:(c.nombre?'Cliente nuevo: se agrega al padrón al guardar':'')};
-  $('#fp').onsubmit=async e=>{e.preventDefault();const msg=$('#p-msg');const it=items.filter(i=>i.cant>0).map(i=>({p:i.p,cant:i.cant,precio:prod(i.p)?.precio||0}));if(!it.length)return flash(msg,'Agregá al menos un sabor',false);
+  $('#fp').onsubmit=async e=>{e.preventDefault();const msg=$('#p-msg');const it=items.filter(i=>i.cant>0&&i.p).map(i=>({p:i.p,cant:i.cant,precio:prod(i.p)?.precio||0}));if(!it.length)return flash(msg,'Agregá al menos un sabor',false);
     let c=parseCli($('#p-c').value);
     try{if(!c.id&&c.nombre){const [n,...a]=c.nombre.split(' ');const id=nextClientId();await save('clientes',{nombre:n,apellido:a.join(' '),tel:'',ig:'',obs:'Alta desde pedido'},id);c={id,nombre:c.nombre}}
       await save('pedidos',{fecha:today(),entrega:$('#p-e').value,clienteId:c.id,clienteNombre:c.nombre,items:it,descuento:num($('#p-d').value),recargo:num($('#p-r').value),estado:'Pendiente',obs:$('#p-o').value,ventaId:''});
@@ -843,7 +843,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 17:57</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 17:59</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
