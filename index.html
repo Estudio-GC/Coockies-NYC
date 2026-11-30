@@ -151,7 +151,7 @@ details summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 <script>
 {
 const TABS=[['inicio','Inicio'],['pedidos','Pedidos'],['ventas','Ventas'],['produccion','Producción'],['compras','Compras y gastos'],['stock','Stock de insumos'],['stockc','Stock de cookies'],['costos','Costos y precios'],['clientes','Clientes'],['resultados','Resultados'],['config','Ajustes']];
-const COLS=['insumos','productos','clientes','ventas','pedidos','produccion','compras','gastos','regalos','conteos'];
+const COLS=['insumos','productos','clientes','ventas','pedidos','produccion','compras','gastos','regalos','conteos','horneados'];
 const D={};COLS.forEach(c=>D[c]=new Map());
 let CFG={fechaBase:'2026-11-30',margenObjetivo:0.6,alicuota:0,negocio:'Cookies NYC'};
 let db=null,dl=null,tab='inicio',loaded=new Set(),dirtyTimer=null;
@@ -199,20 +199,22 @@ const subtotal=items=>items.reduce((s,i)=>s+num(i.cant)*num(i.precio),0);
 function stock(){
   const base=CFG.fechaBase;const I={},P={};
   insList().forEach(x=>I[x.id]={base:num(x.stockInicial),bf:base,compras:0,consumo:0});
-  arr('productos').forEach(x=>P[x.id]={base:num(x.stockInicial),bf:base,prod:0,salida:0});
+  arr('productos').forEach(x=>P[x.id]={base:num(x.stockInicial),bf:base,prod:0,salida:0,hbase:num(x.stockInicialHel),hbf:base,elab:0,horn:0});
   arr('conteos').sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(c=>{
     Object.entries(c.ins||{}).forEach(([k,v])=>{if(I[k]&&c.fecha>=I[k].bf){I[k]={base:v,bf:c.fecha,compras:0,consumo:0}}});
-    Object.entries(c.prod||{}).forEach(([k,v])=>{if(P[k]&&c.fecha>=P[k].bf){P[k]={base:v,bf:c.fecha,prod:0,salida:0}}});
+    Object.entries(c.prod||{}).forEach(([k,v])=>{if(P[k]&&c.fecha>=P[k].bf){Object.assign(P[k],{base:v,bf:c.fecha,prod:0,salida:0})}});
+    Object.entries(c.hel||{}).forEach(([k,v])=>{if(P[k]&&c.fecha>=P[k].hbf){Object.assign(P[k],{hbase:v,hbf:c.fecha,elab:0,horn:0})}});
   });
   let antes=0;
   const salida=(f,items,pack)=>{Object.entries(pack||{}).forEach(([k,q])=>{const r=I[k];if(r&&f>r.bf)r.consumo+=q});(items||[]).forEach(it=>{const r=P[it.p];if(r&&f>r.bf)r.salida+=num(it.cant)})};
   arr('compras').forEach(c=>{if(c.fecha<=base)antes++;(c.lineas||[]).forEach(l=>{const r=I[l.insumo];if(r&&c.fecha>r.bf)r.compras+=l.paquetes*l.contenido})});
-  arr('produccion').forEach(x=>{if(x.fecha<=base)antes++;Object.entries(x.consumo||{}).forEach(([k,v])=>{const r=I[k];if(r&&x.fecha>r.bf)r.consumo+=v});const r=P[x.producto];if(r&&x.fecha>r.bf)r.prod+=num(x.unidades)});
+  arr('produccion').forEach(x=>{if(x.fecha<=base)antes++;Object.entries(x.consumo||{}).forEach(([k,v])=>{const r=I[k];if(r&&x.fecha>r.bf)r.consumo+=v});const r=P[x.producto];if(r&&x.fecha>r.hbf)r.elab+=num(x.unidades)});
+  arr('horneados').forEach(x=>{if(x.fecha<=base)antes++;const r=P[x.producto];if(!r)return;const u=num(x.unidades);if(x.fecha>r.hbf)r.horn+=u;if(x.fecha>r.bf)r.prod+=u});
   arr('pedidos').forEach(p=>{if(p.armado?.fecha)salida(p.armado.fecha,p.items,p.armado.pack)});
   arr('ventas').forEach(v=>{if(v.pedidoId)return;if(v.fecha<=base)antes++;salida(v.fecha,v.items,v.pack)});
   arr('regalos').forEach(v=>{if(v.fecha<=base)antes++;salida(v.fecha,v.items,v.pack)});
   Object.entries(I).forEach(([k,r])=>{r.teo=r.base+r.compras-r.consumo;r.controla=ins(k)?.controla!==false});
-  Object.values(P).forEach(r=>r.teo=r.base+r.prod-r.salida);
+  Object.values(P).forEach(r=>{r.teo=r.base+r.prod-r.salida;r.hel=r.hbase+r.elab-r.horn});
   return{I,P,antes};
 }
 const IMPUT=[['huevos','Huevos'],['electricidad-1-kw-h','Electricidad'],['cajas','Cajas'],['papel-parafinico','Papel parafinado'],['stickers','Stickers']];
@@ -353,8 +355,8 @@ V.inicio=()=>{
   const mx=Math.max(1,...rows.map(r=>r.u));
   const hoy=today(),PH=pend.filter(p=>p.entrega===hoy),atr=pend.filter(p=>p.entrega&&p.entrega<hoy).length;
   const H={};PH.forEach(p=>(p.items||[]).forEach(i=>{const h=H[i.p]||(H[i.p]={tot:0,arm:0,pen:0});h.tot+=num(i.cant);if(p.estado==='Armado')h.arm+=num(i.cant);else h.pen+=num(i.cant)}));
-  const HR=Object.entries(H).map(([k,h])=>{const sk=Math.max(0,st.P[k]?.teo||0);return{n:prod(k)?.nombre||k,...h,sk,falta:Math.max(0,h.pen-sk)}}).sort((a,b)=>b.falta-a.falta||a.n.localeCompare(b.n));
-  const HT=HR.reduce((t,r)=>{['tot','arm','pen','falta'].forEach(k=>t[k]+=r[k]);return t},{tot:0,arm:0,pen:0,falta:0});
+  const HR=Object.entries(H).map(([k,h])=>{const sk=Math.max(0,st.P[k]?.teo||0),hl=Math.max(0,st.P[k]?.hel||0);const falta=Math.max(0,h.pen-sk);return{n:prod(k)?.nombre||k,...h,sk,hl,falta,elab:Math.max(0,falta-hl)}}).sort((a,b)=>b.falta-a.falta||a.n.localeCompare(b.n));
+  const HT=HR.reduce((t,r)=>{['tot','arm','pen','falta','elab'].forEach(k=>t[k]+=r[k]);return t},{tot:0,arm:0,pen:0,falta:0,elab:0});
   const ult=arr('ventas').sort((a,b)=>(b.fecha+b.mod).localeCompare(a.fecha+a.mod)).slice(0,6);
   return`<h1>${esc(fym(m))}</h1><p class="sub">Resumen del mes en curso. Todo se calcula con lo que cargás en cada pestaña.</p>
   <div class="hero"><div class="panel tint"><div class="note">Ventas del mes</div><div class="big">${fm(o.ventas)}</div>
@@ -362,7 +364,7 @@ V.inicio=()=>{
    <div class="kpis" style="grid-template-columns:1fr 1fr;margin:14px 0 0"><div class="kpi"><div class="l">Efectivo</div><div class="v">${fm(o.efe)}</div></div><div class="kpi"><div class="l">Transferencia</div><div class="v">${fm(o.tra)}</div></div>
    <div class="kpi"><div class="l">Resultado neto</div><div class="v">${fm(o.neto)}</div></div><div class="kpi"><div class="l">Pedidos abiertos</div><div class="v">${pend.length}</div></div></div></div>
    <div class="panel"><h2>Unidades vendidas por sabor</h2>${rows.length?`<div class="bars">${rows.map((r,i)=>`<div class="bar"><span class="nm">${esc(r.n)}</span><div class="t${i===0?' top':''}" style="width:${r.u/mx*100}%"></div><span class="vv">${fn(r.u)}</span></div>`).join('')}</div>`:'<p class="muted">Todavía no hay ventas este mes. Cargá la primera en <a href="#ventas">Ventas</a>.</p>'}</div></div>
-  <div class="panel mb"><div class="flex mb" style="align-items:baseline"><h2 style="margin:0">Para entregar hoy · ${fd(hoy)}</h2><span class="note">${PH.length} pedido${PH.length===1?'':'s'} sin entregar con fecha de hoy${atr?` · <a href="#pedidos">${atr} atrasado${atr===1?'':'s'}</a>`:''}</span></div>${HR.length?`<div class="scroll"><table><thead><tr><th>Sabor</th><th class="n">Unidades a entregar</th><th class="n">Ya armadas</th><th class="n">Por armar</th><th class="n">Stock de cookies</th><th class="n">Faltan producir</th></tr></thead><tbody>${HR.map(r=>`<tr><td>${esc(r.n)}</td><td class="n"><b>${fn(r.tot)}</b></td><td class="n">${fn(r.arm)}</td><td class="n">${fn(r.pen)}</td><td class="n">${fn(r.sk)}</td><td class="n">${r.falta?`<span class="tag bad">${fn(r.falta)}</span>`:'<span class="tag ok">0</span>'}</td></tr>`).join('')}<tr class="sum"><td>Total</td><td class="n">${fn(HT.tot)}</td><td class="n">${fn(HT.arm)}</td><td class="n">${fn(HT.pen)}</td><td></td><td class="n">${fn(HT.falta)}</td></tr></tbody></table></div>`:'<p class="muted">No hay pedidos para entregar hoy.</p>'}</div>
+  <div class="panel mb"><div class="flex mb" style="align-items:baseline"><h2 style="margin:0">Para entregar hoy · ${fd(hoy)}</h2><span class="note">${PH.length} pedido${PH.length===1?'':'s'} sin entregar con fecha de hoy${atr?` · <a href="#pedidos">${atr} atrasado${atr===1?'':'s'}</a>`:''}</span></div>${HR.length?`<div class="scroll"><table><thead><tr><th>Sabor</th><th class="n">Unidades a entregar</th><th class="n">Ya armadas</th><th class="n">Por armar</th><th class="n">Horneadas</th><th class="n">En heladera</th><th class="n">Faltan hornear</th><th class="n">Faltan elaborar</th></tr></thead><tbody>${HR.map(r=>`<tr><td>${esc(r.n)}</td><td class="n"><b>${fn(r.tot)}</b></td><td class="n">${fn(r.arm)}</td><td class="n">${fn(r.pen)}</td><td class="n">${fn(r.sk)}</td><td class="n">${fn(r.hl)}</td><td class="n">${r.falta?`<span class="tag car">${fn(r.falta)}</span>`:'<span class="tag ok">0</span>'}</td><td class="n">${r.elab?`<span class="tag bad">${fn(r.elab)}</span>`:'<span class="tag ok">0</span>'}</td></tr>`).join('')}<tr class="sum"><td>Total</td><td class="n">${fn(HT.tot)}</td><td class="n">${fn(HT.arm)}</td><td class="n">${fn(HT.pen)}</td><td></td><td></td><td class="n">${fn(HT.falta)}</td><td class="n">${fn(HT.elab)}</td></tr></tbody></table></div>`:'<p class="muted">No hay pedidos para entregar hoy.</p>'}</div>
   <div class="grid2 even"><div class="panel"><h2>Alertas de stock</h2>${(alert.length||neg.length)?`<table>${[...neg.map(i=>[i,'Stock negativo','bad']),...alert.filter(i=>!neg.includes(i)).map(i=>[i,'Reponer','car'])].map(([i,t,c])=>`<tr><td>${esc(i.nombre)}</td><td class="n">${fn(st.I[i.id].teo)} ${esc(i.unidad)}</td><td><span class="tag ${c}">${t}</span></td></tr>`).join('')}</table>`:'<p class="muted">Sin alertas. Definí stock mínimo por insumo en Stock para recibir avisos.</p>'}</div>
   <div class="panel"><h2>Últimas ventas</h2>${ult.length?`<table>${ult.map(v=>`<tr><td>${fd(v.fecha)}</td><td>${esc(v.clienteNombre)}</td><td class="n">${fm(v.total)}</td><td>${esc(v.medio)}</td></tr>`).join('')}</table>`:'<p class="muted">Sin ventas cargadas.</p>'}</div></div>`;
 };
@@ -393,7 +395,7 @@ V.ventas.mount=()=>{
   const mneed=()=>{const n={};mitems.filter(i=>i.cant>0).forEach(i=>n[i.p]=(n[i.p]||0)+i.cant);return n};
   const mupd=()=>{const st=stock(),n=mneed(),s0=subtotal(mitems),d=num($('#m-d').value),r=num($('#m-r').value);
     const falt=Object.entries(n).filter(([k,q])=>(st.P[k]?.teo||0)<q);
-    $('#m-stk').innerHTML=Object.keys(n).length?Object.entries(n).map(([k,q])=>{const sk=st.P[k]?.teo||0;return`<span class="tag ${sk<q?'bad':'ok'}" style="margin:0 6px 6px 0;display:inline-block">${esc(prod(k)?.nombre||k)}: stock ${fn(sk)}${sk<q?` · faltan ${fn(q-sk)}`:''}</span>`}).join(''):'';
+    $('#m-stk').innerHTML=Object.keys(n).length?Object.entries(n).map(([k,q])=>{const sk=st.P[k]?.teo||0;return`<span class="tag ${sk<q?'bad':'ok'}" style="margin:0 6px 6px 0;display:inline-block">${esc(prod(k)?.nombre||k)}: horneadas ${fn(sk)}${sk<q?` · faltan ${fn(q-sk)}`:''}</span>`}).join(''):'';
     $('#m-tot').innerHTML=`<div><span>Subtotal</span><span>${fm(s0)}</span></div>${d?`<div><span>Descuento</span><span>−${fm(d)}</span></div>`:''}${r?`<div><span>Recargo</span><span>+${fm(r)}</span></div>`:''}<div class="t"><span>Total</span><span>${fm(s0-d+r)}</span></div>`;
     $('#m-ok').disabled=!Object.keys(n).length||falt.length>0};
   const mdraw=itemsEditor($('#m-items'),mitems,mupd);
@@ -403,7 +405,7 @@ V.ventas.mount=()=>{
     const it=mitems.filter(i=>i.cant>0).map(i=>({p:i.p,cant:i.cant,precio:prod(i.p)?.precio||0}));
     if(!it.length)return flash(msg,'Agregá al menos un sabor',false);
     const falt=Object.entries(n).filter(([k,q])=>(st.P[k]?.teo||0)<q);
-    if(falt.length)return flash(msg,'No hay stock suficiente de: '+falt.map(([k])=>prod(k)?.nombre||k).join(', '),false);
+    if(falt.length)return flash(msg,'No hay cookies horneadas suficientes de: '+falt.map(([k])=>prod(k)?.nombre||k).join(', '),false);
     const v=$('#m-c').value.trim();const c=v?parseCli(v):{id:'',nombre:'Mostrador'};const a=armado(it);
     $('#m-ok').disabled=true;
     const medio=$('#m-m').value;
@@ -466,10 +468,16 @@ V.pedidos.live=()=>{
   $('#p-list').onclick=e=>{const d=e.target.dataset;if(d.dp)armDelete(e.target,()=>del('pedidos',d.dp))};
 };
 
-V.produccion=()=>`<h1>Producción</h1><p class="sub">Elaborar, armar pedidos y controlar el rendimiento. Cada elaboración descuenta ingredientes; cada pedido armado descuenta cookies, cajas, papel parafinado y stickers.</p>
+V.produccion=()=>`<h1>Producción</h1><p class="sub">Elaborar, hornear, armar pedidos y controlar el rendimiento. Cada elaboración descuenta ingredientes y pasa las cookies a la heladera; cada horneado pasa cookies de la heladera a horneadas (las únicas que se venden); cada pedido armado descuenta cookies horneadas, cajas, papel parafinado y stickers.</p>
  <div class="grid2 even mb"><div class="panel"><h2>Pedidos por armar</h2><div id="h-ped" class="scroll"></div></div>
- <div class="panel"><h2>Qué hay que elaborar</h2><p class="note">Pedidos pendientes contra stock teórico de cookies.</p><div id="h-need" class="scroll"></div></div></div>
- <div class="grid2"><div class="panel tint"><h2>Nueva tanda de elaboración</h2><form id="fh">
+ <div class="panel"><h2>Qué hay que hornear y elaborar</h2><p class="note">Pedidos pendientes contra cookies horneadas y en heladera.</p><div id="h-need" class="scroll"></div></div></div>
+ <div class="grid2 mb"><div class="panel tint"><h2>Hornear (heladera → horneadas)</h2><form id="fo">
+ <div class="row"><div><label for="o-f">Fecha</label><input id="o-f" type="date" value="${today()}"></div><div><label for="o-p">Sabor</label><select id="o-p">${prodOpts()}</select></div></div>
+ <div class="row"><div><label for="o-u">Unidades horneadas</label><input id="o-u" type="number" min="1" step="1" required></div><div><label for="o-o">Observaciones</label><input id="o-o"></div></div>
+ <div id="o-stk" class="mb"></div>
+ <div class="acts"><button class="b">Guardar horneado</button><span id="o-msg"></span></div></form></div>
+ <div class="panel"><h2>Horneados del mes</h2><div id="o-list" class="scroll"></div></div></div>
+ <div class="grid2"><div class="panel tint"><h2>Nueva tanda de elaboración</h2><p class="note">Las unidades obtenidas pasan a la heladera.</p><form id="fh">
  <div class="row"><div><label for="h-f">Fecha</label><input id="h-f" type="date" value="${today()}"></div><div><label for="h-p">Sabor</label><select id="h-p">${prodOpts()}</select></div></div>
  <div class="row"><div><label for="h-t">Tandas</label><input id="h-t" type="number" min="0.25" step="0.25" value="1"></div><div><label for="h-u">Unidades obtenidas</label><input id="h-u" type="number" min="0" step="1"></div></div>
  <div id="h-prev" class="mb"></div><div class="mb"><label for="h-o">Observaciones</label><input id="h-o"></div>
@@ -483,6 +491,12 @@ V.produccion.mount=()=>{
   $('#fh').onsubmit=async e=>{e.preventDefault();const msg=$('#h-msg');const p=prod($('#h-p').value),t=num($('#h-t').value);const teo=t*(p.unidadesTanda||1);const u=$('#h-u').value===''?teo:num($('#h-u').value);
     try{await save('produccion',{fecha:$('#h-f').value,producto:p.id,nombre:p.nombre,tandas:t,unidades:u,teoricas:teo,consumo:consumoTandas(p,t),costoTotal:costo(p).masa*teo,obs:$('#h-o').value});$('#h-u').value='';$('#h-o').value='';flash(msg,'Elaboración guardada')}catch(err){fail(err,msg)}};
   $('#h-mes').onchange=V.produccion.live;
+  const ostk=()=>{const st=stock(),r=st.P[$('#o-p').value];if(!r)return;const u=num($('#o-u').value);
+    $('#o-stk').innerHTML=`<span class="tag ${u>r.hel?'bad':'ok'}">En heladera: ${fn(r.hel)}</span> <span class="tag">Horneadas: ${fn(r.teo)}</span>${u>r.hel?'<div class="warn mt">Supera lo que figura en heladera. Se guarda igual, pero la heladera queda negativa: corregila con un conteo físico en Stock de cookies.</div>':''}`};
+  ['#o-p','#o-u'].forEach(s=>$(s).oninput=ostk);ostk();V.produccion.ostk=ostk;
+  $('#fo').onsubmit=async e=>{e.preventDefault();const msg=$('#o-msg');const p=prod($('#o-p').value),u=num($('#o-u').value);
+    if(!p||!(u>0))return flash(msg,'Elegí sabor y unidades',false);
+    try{await save('horneados',{fecha:$('#o-f').value,producto:p.id,nombre:p.nombre,unidades:u,obs:$('#o-o').value});$('#o-u').value='';$('#o-o').value='';ostk();flash(msg,'Horneado guardado')}catch(err){fail(err,msg)}};
 };
 V.produccion.live=()=>{
   const st=stock();
@@ -492,13 +506,18 @@ V.produccion.live=()=>{
     if(d.arm){const p=D.pedidos.get(d.arm);const a=armado(p.items);await upd('pedidos',p.id,{estado:'Armado',armado:{fecha:today(),cajas:a.cajas,pack:a.pack,costoPack:a.costoPack}})}
     if(d.desarm){const p={...D.pedidos.get(d.desarm)};delete p.armado;await save('pedidos',{...p,estado:'Pendiente'},p.id)}}catch(err){console.error(err)}};
   const need={};arr('pedidos').filter(p=>p.estado==='Pendiente').forEach(p=>p.items.forEach(i=>need[i.p]=(need[i.p]||0)+i.cant));
-  const rows=Object.entries(need).map(([k,q])=>{const s=Math.max(0,st.P[k]?.teo||0),p=prod(k);const falt=Math.max(0,q-s);return[p?.nombre||k,q,s,falt,p?Math.ceil(falt/(p.unidadesTanda||1)):0]}).sort((a,b)=>b[3]-a[3]);
-  $('#h-need').innerHTML=rows.length?`<table><thead><tr><th>Sabor</th><th class="n">Pedido</th><th class="n">Stock</th><th class="n">Faltan</th></tr></thead>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${r[1]}</td><td class="n">${fn(r[2])}</td><td class="n">${r[3]?'<b>'+r[3]+'</b>':'0'}</td></tr>`).join('')}</table>`:'<p class="muted">No hay pedidos pendientes.</p>';
+  const rows=Object.entries(need).map(([k,q])=>{const s=Math.max(0,st.P[k]?.teo||0),h=Math.max(0,st.P[k]?.hel||0),p=prod(k);const falt=Math.max(0,q-s);return[p?.nombre||k,q,s,h,falt,Math.max(0,falt-h)]}).sort((a,b)=>b[4]-a[4]||b[5]-a[5]);
+  $('#h-need').innerHTML=rows.length?`<table><thead><tr><th>Sabor</th><th class="n">Pedido</th><th class="n">Horneadas</th><th class="n">Heladera</th><th class="n">A hornear</th><th class="n">A elaborar</th></tr></thead>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${r[1]}</td><td class="n">${fn(r[2])}</td><td class="n">${fn(r[3])}</td><td class="n">${r[4]?'<b>'+r[4]+'</b>':'0'}</td><td class="n">${r[5]?'<span class="tag bad">'+r[5]+'</span>':'0'}</td></tr>`).join('')}</table>`:'<p class="muted">No hay pedidos pendientes.</p>';
   const m=$('#h-mes')?.value||ym(today());
   const L=arr('produccion').filter(x=>ym(x.fecha)===m).sort((a,b)=>b.fecha.localeCompare(a.fecha));
   const tu=L.reduce((s,x)=>s+x.unidades,0),tt=L.reduce((s,x)=>s+x.teoricas,0);
   $('#h-list').innerHTML=L.length?`<table><thead><tr><th>Fecha</th><th>Sabor</th><th class="n">Tandas</th><th class="n">Unid.</th><th class="n">Teór.</th><th class="n">Rend.</th><th class="n">Costo/u</th><th></th></tr></thead>${L.map(x=>{const r=x.unidades/x.teoricas;return`<tr><td>${fd(x.fecha)}</td><td>${esc(x.nombre)}${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td><td class="n">${fn(x.tandas,2)}</td><td class="n">${fn(x.unidades)}</td><td class="n">${fn(x.teoricas)}</td><td class="n"><span class="tag ${r<0.95?'bad':r>1.02?'ok':''}">${fp(r)}</span></td><td class="n">${fm(x.costoTotal/(x.unidades||1))}</td><td><button class="b sm danger" data-dh="${esc(x.id)}">Borrar</button></td></tr>`}).join('')}<tr class="sum"><td colspan="3">Total</td><td class="n">${fn(tu)}</td><td class="n">${fn(tt)}</td><td class="n">${fp(tu/tt)}</td><td colspan="2"></td></tr></table>`:'<p class="muted">Sin elaboraciones este mes.</p>';
   $('#h-list').onclick=e=>{const id=e.target.dataset.dh;if(id)armDelete(e.target,()=>del('produccion',id))};
+  const O=arr('horneados').filter(x=>ym(x.fecha)===m).sort((a,b)=>(b.fecha+(b.mod||'')).localeCompare(a.fecha+(a.mod||'')));
+  const ou=O.reduce((s,x)=>s+num(x.unidades),0);
+  if($('#o-list'))$('#o-list').innerHTML=O.length?`<table><thead><tr><th>Fecha</th><th>Sabor</th><th class="n">Unid.</th><th></th></tr></thead>${O.map(x=>`<tr><td>${fd(x.fecha)}</td><td>${esc(x.nombre)}${x.obs?`<div class="note">${esc(x.obs)}</div>`:''}</td><td class="n">${fn(x.unidades)}</td><td><button class="b sm danger" data-do="${esc(x.id)}">Borrar</button></td></tr>`).join('')}<tr class="sum"><td colspan="2">Total</td><td class="n">${fn(ou)}</td><td></td></tr></table>`:'<p class="muted">Sin horneados este mes.</p>';
+  if($('#o-list'))$('#o-list').onclick=e=>{const id=e.target.dataset.do;if(id)armDelete(e.target,()=>del('horneados',id))};
+  if(V.produccion.ostk&&$('#o-stk'))V.produccion.ostk();
 };
 
 V.compras=()=>`<h1>Compras y gastos</h1><p class="sub">Cargá cada ticket con una línea por insumo. El precio por gramo o unidad de cada insumo se actualiza con el último ticket y recalcula los costos.</p>
@@ -546,11 +565,11 @@ V.compras.live=()=>{
 };
 
 const SMODE=()=>tab==='stockc'?'c':'i';
-V.stock=()=>{const c=SMODE()==='c';return`<h1>${c?'Stock de cookies':'Stock de insumos'}</h1><p class="sub">${c?'Stock teórico de cookies terminadas = último conteo + elaborado − salidas por pedidos armados y consumos. Valorizado al costo de masa.':'Stock teórico = último conteo físico + compras − consumo de producción y packaging. Valorizado al último precio de compra.'}</p>
+V.stock=()=>{const c=SMODE()==='c';return`<h1>${c?'Stock de cookies':'Stock de insumos'}</h1><p class="sub">${c?'Heladera = último conteo + elaborado − horneado. Horneadas (las únicas que se venden) = último conteo + horneado − salidas por pedidos armados, mostrador y consumos. Valorizado al costo de masa.':'Stock teórico = último conteo físico + compras − consumo de producción y packaging. Valorizado al último precio de compra.'}</p>
  <div id="s-warn"></div>
  <div class="flex mb"><button class="b" id="s-cnt">Cargar conteo físico</button>${c?'':'<button class="b g" id="s-new">+ Nuevo insumo</button>'}${expBtn('s-exp')}<input class="search" id="s-q" placeholder="${c?'Buscar sabor':'Buscar insumo'}"></div>
  <div id="s-form"></div>
- <div class="grid2 even"><div><div class="panel"><h2>${c?'Cookies terminadas':'Insumos y packaging'}</h2><div id="${c?'s-prod':'s-ins'}" class="scroll"></div></div></div>
+ <div class="grid2 even"${c?' style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)"':''}><div><div class="panel"><h2>${c?'Cookies en heladera y horneadas':'Insumos y packaging'}</h2><div id="${c?'s-prod':'s-ins'}" class="scroll"></div></div></div>
  <div style="position:sticky;top:calc(var(--hh,110px) + 16px);align-self:start"><div id="s-cpanel"></div><div class="panel"><h2>Conteos registrados</h2><div id="s-cont" class="scroll"></div></div></div></div>`};
 let conteoMode=false;
 V.stockc=(...a)=>V.stock(...a);
@@ -559,7 +578,7 @@ V.stock.mount=()=>{
   $('#s-cnt').onclick=()=>{conteoMode=!conteoMode;$('#s-cnt').textContent=conteoMode?'Cancelar conteo':'Cargar conteo físico';V.stock.live(true)};
   $('#s-q').oninput=()=>V.stock.live(true);
   if($('#s-new'))$('#s-new').onclick=()=>insForm();
-  $('#s-exp').onclick=()=>{const st=stock();if(SMODE()==='c')return csv('stock-cookies-'+today(),['Sabor','Base','Elaborado','Salidas','Stock','Valor (costo masa)'],arr('productos').sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>{const r=st.P[p.id];return[p.nombre,r.base,r.prod,r.salida,r.teo,Math.round(r.teo*costo(p).masa)]}));csv('stock-'+today(),['Insumo','Unidad','Base','Compras','Consumo','Teórico','$/u','Valorizado'],insList().map(i=>{const r=st.I[i.id];return[i.nombre,i.unidad,r.base,r.compras,Math.round(r.consumo*100)/100,Math.round(r.teo*100)/100,i.precioU,Math.round(r.teo*i.precioU)]}))};
+  $('#s-exp').onclick=()=>{const st=stock();if(SMODE()==='c')return csv('stock-cookies-'+today(),['Sabor','Heladera','Horneadas base','Horneado','Salidas','Horneadas','Valor (costo masa)'],arr('productos').sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>{const r=st.P[p.id];return[p.nombre,r.hel,r.base,r.prod,r.salida,r.teo,Math.round((r.teo+r.hel)*costo(p).masa)]}));csv('stock-'+today(),['Insumo','Unidad','Base','Compras','Consumo','Teórico','$/u','Valorizado'],insList().map(i=>{const r=st.I[i.id];return[i.nombre,i.unidad,r.base,r.compras,Math.round(r.consumo*100)/100,Math.round(r.teo*100)/100,i.precioU,Math.round(r.teo*i.precioU)]}))};
 };
 function insForm(i){
   i=i||{nombre:'',unidad:'g',cat:'ingrediente',controla:true,stockInicial:0,precioU:0,minimo:0,presentacion:1000};
@@ -590,9 +609,9 @@ V.stock.live=(force)=>{
   let tv=0;
   if($('#s-ins'))$('#s-ins').innerHTML=`<table><thead><tr><th>Insumo</th><th class="n">Teórico</th>${conteoMode?'<th class="n">Conteo</th>':'<th class="n">$/u</th><th class="n">Valor</th>'}<th></th></tr></thead>${L.map(i=>{const r=st.I[i.id];const v=r.controla?r.teo*i.precioU:0;tv+=v;const low=r.controla&&num(i.minimo)>0&&r.teo<num(i.minimo);
     return`<tr><td>${esc(i.nombre)} <span class="note">${esc(i.unidad)}</span>${!r.controla?' <span class="tag">solo costo</span>':''}${low?' <span class="tag car">reponer</span>':''}${r.controla&&r.teo<0?' <span class="tag bad">negativo</span>':''}<div class="note">base ${fn(r.base)} (${fd(r.bf)}) +${fn(r.compras)} −${fn(r.consumo,1)}</div></td><td class="n">${r.controla?fn(r.teo,1):'–'}</td>${conteoMode?`<td class="n">${r.controla?`<input data-ci="${esc(i.id)}" type="number" step="any" style="width:7em">`:''}</td>`:`<td class="n">${fn(i.precioU,2)}</td><td class="n">${fm(v)}</td>`}<td><button class="b g sm" data-ei="${esc(i.id)}">Editar</button></td></tr>`}).join('')}<tr class="sum"><td colspan="${conteoMode?3:3}">Total insumos</td><td class="n">${conteoMode?'':fm(tv)}</td><td></td></tr></table>`;
-  let tp=0;const TT={base:0,prod:0,salida:0,teo:0};
+  let tp=0;const TT={hel:0,base:0,prod:0,salida:0,teo:0};
   const LP=arr('productos').filter(p=>p.nombre.toLowerCase().includes(q)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
-  if($('#s-prod'))$('#s-prod').innerHTML=`<table><thead><tr><th>Sabor</th><th class="n">Base</th><th class="n">+Elab.</th><th class="n">−Salidas</th><th class="n">Stock</th>${conteoMode?'<th class="n">Conteo</th>':'<th class="n">Valor</th>'}</tr></thead>${LP.map(p=>{const r=st.P[p.id];const v=r.teo*costo(p).masa;tp+=v;['base','prod','salida','teo'].forEach(k=>TT[k]+=num(r[k]));return`<tr><td>${esc(p.nombre)}</td><td class="n">${fn(r.base)}</td><td class="n">${fn(r.prod)}</td><td class="n">${fn(r.salida)}</td><td class="n"><b>${fn(r.teo)}</b></td>${conteoMode?`<td class="n"><input data-cp="${esc(p.id)}" type="number" step="1" style="width:5em"></td>`:`<td class="n">${fm(v)}</td>`}</tr>`}).join('')}<tr class="sum"><td>Total (${LP.length} sabores)</td><td class="n">${fn(TT.base)}</td><td class="n">${fn(TT.prod)}</td><td class="n">${fn(TT.salida)}</td><td class="n"><b>${fn(TT.teo)}</b></td><td class="n">${conteoMode?'':fm(tp)}</td></tr></table>`;
+  if($('#s-prod'))$('#s-prod').innerHTML=`<table><thead><tr><th>Sabor</th><th class="n">En heladera</th><th class="n">Horneadas base</th><th class="n">+Horneado</th><th class="n">−Salidas</th><th class="n">Horneadas<br><span class="note">para vender</span></th>${conteoMode?'<th class="n">Conteo heladera</th><th class="n">Conteo horneadas</th>':'<th class="n">Valor</th>'}</tr></thead>${LP.map(p=>{const r=st.P[p.id];const v=(r.teo+r.hel)*costo(p).masa;tp+=v;['hel','base','prod','salida','teo'].forEach(k=>TT[k]+=num(r[k]));return`<tr><td>${esc(p.nombre)}${r.hel<0||r.teo<0?' <span class="tag bad">negativo</span>':''}</td><td class="n" title="Heladera: base ${fn(r.hbase)} + elaborado ${fn(r.elab)} − horneado ${fn(r.horn)}"><b>${fn(r.hel)}</b></td><td class="n">${fn(r.base)}</td><td class="n">${fn(r.prod)}</td><td class="n">${fn(r.salida)}</td><td class="n"><b>${fn(r.teo)}</b></td>${conteoMode?`<td class="n"><input data-ch="${esc(p.id)}" type="number" step="1" style="width:5em"></td><td class="n"><input data-cp="${esc(p.id)}" type="number" step="1" style="width:5em"></td>`:`<td class="n">${fm(v)}</td>`}</tr>`}).join('')}<tr class="sum"><td>Total (${LP.length} sabores)</td><td class="n"><b>${fn(TT.hel)}</b></td><td class="n">${fn(TT.base)}</td><td class="n">${fn(TT.prod)}</td><td class="n">${fn(TT.salida)}</td><td class="n"><b>${fn(TT.teo)}</b></td>${conteoMode?'<td></td><td></td>':`<td class="n">${fm(tp)}</td>`}</tr></table>`;
   $('#s-cpanel').innerHTML=`${conteoMode?`<div class="panel tint mb"><h2>Cargar conteo físico</h2><p class="note">Completá la columna Conteo de la tabla de la izquierda, o importá un CSV.</p><div class="row"><div><label for="k-t">Tipo</label><select id="k-t"><option value="control">Conteo de control</option><option value="inicial">Stock inicial (arranque desde cero)</option></select></div><div><label for="k-f">Fecha del conteo (al cierre del día)</label><input id="k-f" type="date" value="${today()}"></div></div><p class="note" id="k-note">Cargá solo lo que contaste. Lo que dejes vacío sigue con el stock teórico. El conteo pasa a ser la nueva base y la diferencia valorizada va a Resultados.</p><div class="acts"><button class="b" id="k-save">Guardar conteo</button><button type="button" class="b g" id="k-csvb">Completar desde CSV…</button><input type="file" id="k-csv" accept=".csv,text/csv,text/plain" hidden><span id="k-msg"></span></div><div id="k-csvmsg"></div></div>`:''}`;
   if($('#s-ins'))$('#s-ins').onclick=e=>{const id=e.target.dataset.ei;if(id)insForm(ins(id))};
   if(conteoMode)$('#k-t').onchange=e=>{$('#k-note').textContent=e.target.value==='inicial'?'Stock inicial: lo que cargues en esta pestaña pasa a ser el stock de arranque a esa fecha y lo que dejes vacío queda en 0. No genera diferencias en Resultados. Solo cuentan los movimientos posteriores a esa fecha.':'Cargá solo lo que contaste. Lo que dejes vacío sigue con el stock teórico. El conteo pasa a ser la nueva base y la diferencia valorizada va a Resultados.'};
@@ -600,32 +619,33 @@ V.stock.live=(force)=>{
     const norm=x=>String(x||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const numAR=x=>{x=String(x||'').replace(/[$\s]/g,'');if(x===''||x==='-')return 0;return num(x.replace(/\./g,'').replace(',','.'))};
     const rows=(await f.text()).replace(/^\ufeff/,'').split(/\r?\n/).filter(l=>l.trim()).map(l=>l.split(';'));
-    const h=rows[0].map(norm);const ci=h.findIndex(x=>x==='stock'||x==='conteo'||x==='cantidad contada');
+    const h=rows[0].map(norm);const ci=h.findIndex(x=>x==='stock'||x==='conteo'||x==='cantidad contada'||x==='horneadas');const hi=h.findIndex(x=>x==='heladera');
     if(ci<0)return flash($('#k-msg'),'El archivo necesita una columna STOCK (separador ;)',false);
     const mi=new Map(insList().map(i=>[norm(i.nombre),i.id])),mp=new Map(arr('productos').map(p=>[norm(p.nombre),p.id]));
     let ni=0,np=0;const sin=[],usados=new Set();
     rows.slice(1).forEach(r=>{const k=norm(r[0]),v=numAR(r[ci]);let el=null;
       if(mi.has(k)&&!(usados.has(k)&&mp.has(k))){usados.add(k);el=document.querySelector(`[data-ci="${CSS.escape(mi.get(k))}"]`);if(el){ni++}else return}
-      else if(mp.has(k)){el=document.querySelector(`[data-cp="${CSS.escape(mp.get(k))}"]`);if(el)np++}
+      else if(mp.has(k)){el=document.querySelector(`[data-cp="${CSS.escape(mp.get(k))}"]`);if(el)np++;const eh=hi>=0&&document.querySelector(`[data-ch="${CSS.escape(mp.get(k))}"]`);if(eh)eh.value=String(numAR(r[hi]))}
       else{sin.push(r[0]);return}
       if(el)el.value=String(v)});
     $('#k-csvmsg').innerHTML=`<div class="okm mt">Se completaron ${ni} insumos y ${np} cookies (los “-” o vacíos quedan en 0). Revisá y tocá Guardar conteo.</div>${sin.length?`<div class="warn mt">Sin coincidencia en la app: ${esc(sin.join(', '))}</div>`:''}`}}
-  if(conteoMode)$('#k-save').onclick=async()=>{const f=$('#k-f').value,I={},P={},det=[];let dv=0;
+  if(conteoMode)$('#k-save').onclick=async()=>{const f=$('#k-f').value,I={},P={},H={},det=[];let dv=0;
     if($('#k-t').value==='inicial'){if(!f)return flash($('#k-msg'),'Elegí la fecha',false);const b=$('#k-save');b.disabled=true;
       try{const vi=el=>el?(el.value===''?0:num(el.value)):0;
         /* leer TODOS los valores antes de grabar: cada grabación redibuja la tabla */
         const VI=SMODE()==='c'?[]:insList().filter(i=>i.controla!==false).map(i=>[i.id,vi(document.querySelector(`[data-ci="${CSS.escape(i.id)}"]`))]);
-        const VP=SMODE()!=='c'?[]:arr('productos').map(p=>[p.id,vi(document.querySelector(`[data-cp="${CSS.escape(p.id)}"]`))]);
+        const VP=SMODE()!=='c'?[]:arr('productos').map(p=>[p.id,vi(document.querySelector(`[data-cp="${CSS.escape(p.id)}"]`)),vi(document.querySelector(`[data-ch="${CSS.escape(p.id)}"]`))]);
         for(let k=0;k<VI.length;k++){flash($('#k-msg'),`Guardando ${k+1} de ${VI.length+VP.length}…`);await upd('insumos',VI[k][0],{stockInicial:VI[k][1]})}
-        for(let k=0;k<VP.length;k++){flash($('#k-msg'),`Guardando ${VI.length+k+1} de ${VI.length+VP.length}…`);await upd('productos',VP[k][0],{stockInicial:VP[k][1]})}
+        for(let k=0;k<VP.length;k++){flash($('#k-msg'),`Guardando ${VI.length+k+1} de ${VI.length+VP.length}…`);await upd('productos',VP[k][0],{stockInicial:VP[k][1],stockInicialHel:VP[k][2]})}
         for(const c of arr('conteos').filter(c=>c.fecha<=f)){await del('conteos',c.id)}
         CFG={...CFG,fechaBase:f,inicialCargado:true};await db.doc('config/general').set({...CFG});
         flash($('#k-msg'),'Stock inicial guardado');
         conteoMode=false;$('#s-cnt').textContent='Cargar conteo físico';V.stock.live()}catch(err){b.disabled=false;fail(err,$('#k-msg'))}return}
     document.querySelectorAll('[data-ci]').forEach(el=>{if(el.value!==''){const k=el.dataset.ci,r=st.I[k],real=num(el.value);I[k]=real;const dif=real-r.teo;dv+=dif*pu(k);det.push({id:k,nombre:ins(k).nombre,teo:r.teo,real,dif,valor:dif*pu(k)})}});
-    document.querySelectorAll('[data-cp]').forEach(el=>{if(el.value!==''){const k=el.dataset.cp,r=st.P[k],real=num(el.value);P[k]=real;const c=costo(prod(k)).masa;const dif=real-r.teo;dv+=dif*c;det.push({id:k,nombre:prod(k).nombre,teo:r.teo,real,dif,valor:dif*c})}});
+    document.querySelectorAll('[data-cp]').forEach(el=>{if(el.value!==''){const k=el.dataset.cp,r=st.P[k],real=num(el.value);P[k]=real;const c=costo(prod(k)).masa;const dif=real-r.teo;dv+=dif*c;det.push({id:k,nombre:prod(k).nombre+' (horneadas)',teo:r.teo,real,dif,valor:dif*c})}});
+    document.querySelectorAll('[data-ch]').forEach(el=>{if(el.value!==''){const k=el.dataset.ch,r=st.P[k],real=num(el.value);H[k]=real;const c=costo(prod(k)).masa;const dif=real-r.hel;dv+=dif*c;det.push({id:k,nombre:prod(k).nombre+' (heladera)',teo:r.hel,real,dif,valor:dif*c})}});
     if(!det.length)return flash($('#k-msg'),'No cargaste ningún valor',false);
-    try{await save('conteos',{fecha:f,ins:I,prod:P,detalle:det,difValor:dv});conteoMode=false;$('#s-cnt').textContent='Cargar conteo físico';V.stock.live()}catch(err){fail(err,$('#k-msg'))}};
+    try{await save('conteos',{fecha:f,ins:I,prod:P,hel:H,detalle:det,difValor:dv});conteoMode=false;$('#s-cnt').textContent='Cargar conteo físico';V.stock.live()}catch(err){fail(err,$('#k-msg'))}};
   const K=arr('conteos').sort((a,b)=>b.fecha.localeCompare(a.fecha));
   $('#s-cont').innerHTML=K.length?K.map(k=>`<details><summary>${fd(k.fecha)} · ${k.detalle.length} ítems · diferencia ${fm(k.difValor)}</summary><table><tr><th>Ítem</th><th class="n">Teórico</th><th class="n">Real</th><th class="n">Dif.</th><th class="n">$</th></tr>${k.detalle.map(d=>`<tr><td>${esc(d.nombre)}</td><td class="n">${fn(d.teo,1)}</td><td class="n">${fn(d.real,1)}</td><td class="n">${fn(d.dif,1)}</td><td class="n">${fm(d.valor)}</td></tr>`).join('')}</table><button class="b sm danger" data-dk="${esc(k.id)}">Borrar conteo</button></details>`).join(''):'<p class="muted">Todavía no hay conteos. El stock parte del inicial de la planilla.</p>';
   $('#s-cont').onclick=e=>{const id=e.target.dataset.dk;if(id)armDelete(e.target,()=>del('conteos',id))};
@@ -765,6 +785,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Circuito: Pedido (Pendiente) → Producción lo pasa a Armado → Ventas registra entrega y cobro.</li>
  <li>Precios siempre de lista; el pedido admite un descuento y un recargo en pesos.</li>
  <li>Cajas de hasta 4 cookies. Cada caja consume 1 caja, 1 papel parafinado y 1 sticker, y se descuentan al pasar el pedido a Armado. Los cuchareables usan su envase propio (bandeja, sticker y bolsa).</li>
+ <li>Elaboración → heladera (descuenta ingredientes). Horneado → pasa de heladera a horneadas. Solo las horneadas se venden y se arman.</li>
  <li>Las cookies salen del stock al armar el pedido; la venta no vuelve a descontarlas.</li>
  <li>Huevos y electricidad se imputan por receta en cada elaboración; cajas, papel y stickers por pedido armado. Se ven en Compras y en Resultados y ya están dentro del costo.</li>
  <li>Recetas sin Mangas ni Papel Manteca.</li>
@@ -774,7 +795,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 15:49</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 15:55</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
