@@ -734,13 +734,13 @@ V.clientes.live=()=>{
 };
 
 V.resultados=()=>`<h1>Resultados</h1><p class="sub">CMV al costo de reposición vigente en cada venta (masa + cajas del pedido); consumos al costo; diferencias de inventario según conteos.</p>
- <div class="flex mb"><label for="e-mes" style="margin:0">Mes</label><select id="e-mes" style="width:auto">${ultimos(12).reverse().map(m=>`<option value="${m}">${fym(m)}</option>`).join('')}</select></div>
+ <div class="flex mb"><label for="e-mes" style="margin:0">Mes</label><select id="e-mes" style="width:auto">${ultimos(12).reverse().map(m=>`<option value="${m}">${fym(m)}</option>`).join('')}</select><button class="b g sm exp" id="e-xls">Exportar a Excel</button><span id="e-xmsg"></span></div>
  <div class="grid2 even mb"><div class="panel"><h2 id="e-wt">Del total vendido al resultado</h2><div id="e-wf"></div></div>
  <div class="panel"><h2>Evolución de los últimos 6 meses</h2><div class="legend" id="e-leg"></div><div class="fig" id="e-fig"></div><div class="tip" id="e-tip" hidden></div></div></div>
  <div class="panel mb"><h2>Estado de resultados mensual</h2><div id="e-tab" class="scroll"></div></div>
  <div class="grid2 even"><div class="panel"><h2>Rentabilidad por sabor</h2><div id="e-prod" class="scroll"></div></div><div class="panel"><h2>Mejores clientes del mes</h2><div id="e-cli" class="scroll"></div></div></div>`;
 let roE=null;
-V.resultados.mount=()=>{$('#e-mes').onchange=V.resultados.live;const f=$('#e-fig');roE?.disconnect();roE=new ResizeObserver(()=>drawEvo());roE.observe(f)};
+V.resultados.mount=()=>{$('#e-mes').onchange=V.resultados.live;$('#e-xls').onclick=async()=>{const b=$('#e-xls');b.disabled=true;flash($('#e-xmsg'),'Generando Excel…');try{await exportResultadosXlsx($('#e-mes').value);flash($('#e-xmsg'),'Excel descargado')}catch(err){fail(err,$('#e-xmsg'))}b.disabled=false};const f=$('#e-fig');roE?.disconnect();roE=new ResizeObserver(()=>drawEvo());roE.observe(f)};
 const SER=[['ventas','Ventas netas','var(--s1)'],['neto','Resultado neto','var(--s2)'],['caja','Flujo de caja','var(--s3)']];
 function drawEvo(){
   const f=$('#e-fig');if(!f)return;const M=ultimos(6),O=M.map(mesData);const W=f.clientWidth,H=f.clientHeight;if(!W)return;
@@ -758,6 +758,43 @@ function drawEvo(){
     const tw=tip.offsetWidth;tip.style.left=Math.min(W-tw,Math.max(0,x(i)+12))+'px';tip.style.top='8px'};
   hit.onpointerleave=()=>{tip.hidden=true;cx.style.display='none'};
   $('#e-leg').innerHTML=SER.map(([k,l,c])=>`<span><i style="background:${c}"></i>${l}</span>`).join('');
+}
+function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=res;sc.onerror=()=>rej(new Error('No se pudo cargar el generador de Excel. Revisá la conexión.'));document.head.append(sc)})}
+async function exportResultadosXlsx(m){
+  await loadXLSX();const X=window.XLSX,wb=X.utils.book_new();
+  const MON='"$" #,##0;[Red]-"$" #,##0',PCT='0%',dmy=f=>f?f.split('-').reverse().join('/'):'';
+  const sheet=(name,head,rows,fmt={},widths)=>{const ws=X.utils.aoa_to_sheet([head,...rows]);
+    const rg=X.utils.decode_range(ws['!ref']);for(let R=1;R<=rg.e.r;R++)for(let C=0;C<=rg.e.c;C++){const c=ws[X.utils.encode_cell({r:R,c:C})];if(!c||c.t!=='n')continue;const f=typeof fmt==='function'?fmt(R,C):fmt[C];if(f)c.z=f}
+    ws['!cols']=(widths||head.map((h,i)=>i===0?32:14)).map(w=>({wch:w}));X.utils.book_append_sheet(wb,ws,name)};
+  /* 1. Estado de resultados: últimos 12 meses */
+  const M=ultimos(12),O=M.map(mesData),div=(a,b)=>b?a/b:'';
+  const L=[['Ventas a precio de lista',o=>o.bruto0],['Descuentos',o=>-o.desc],['Recargos',o=>o.rec],['Ventas netas',o=>o.ventas],['Costo de mercaderías vendidas',o=>-o.cmv],['Resultado bruto',o=>o.bruto],['Margen bruto',o=>div(o.bruto,o.ventas),PCT],
+    ['Consumos (regalos y pruebas, al costo)',o=>-o.regalos],['Gastos',o=>-o.gastos],['Diferencias de inventario',o=>o.difInv],['Resultado neto',o=>o.neto],['Margen neto',o=>div(o.neto,o.ventas),PCT],[''],
+    ['Imputado automáticamente (ya incluido en el costo)'],...IMPUT.map(([k,l])=>[l,o=>o.imput[k].v]),[''],
+    ['Caja y operación'],['Cobros en efectivo',o=>o.efe],['Cobros por transferencia',o=>o.tra],['Pagos de compras',o=>-o.compras],['Pagos de gastos',o=>-o.gastos],['Flujo de caja',o=>o.caja],
+    ['Unidades vendidas',o=>o.unid,'#,##0'],['Precio promedio por unidad',o=>div(o.ventas,o.unid)],['Unidades producidas',o=>o.prodU,'#,##0'],['Rendimiento de producción',o=>div(o.prodU,o.prodTeo),PCT]];
+  sheet('Estado de resultados',['Concepto',...M.map(fym)],L.map(([l,f])=>[l,...(f?O.map(f):[])]),(R)=>L[R-1][2]||MON,[40,...M.map(()=>14)]);
+  const o=mesData(m),mes=fym(m);
+  /* 2. Por sabor del mes */
+  const P=Object.entries(o.porProd).map(([k,v])=>({n:prod(k)?.nombre||k,...v})).sort((a,b)=>(b.t-b.c)-(a.t-a.c));
+  sheet('Sabores '+m,['Sabor','Unidades','Ventas a lista','Costo de masa','Contribución','% contribución'],P.map(p=>[p.n,p.u,p.t,p.c,p.t-p.c,div(p.t-p.c,p.t)]),{1:'#,##0',2:MON,3:MON,4:MON,5:PCT},[28,10,14,14,14,14]);
+  /* 3. Clientes del mes */
+  sheet('Clientes '+m,['Cliente','ID','Ventas'],Object.entries(o.porCli).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[cli(k)?cliName(k):k,cli(k)?k:'',v]),{2:MON},[32,10,14]);
+  /* 4. Detalle de ventas del mes */
+  const VR=[];arr('ventas').filter(v=>ym(v.fecha)===m).sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(v=>(v.items||[]).forEach((i,k)=>VR.push([dmy(v.fecha),v.clienteNombre||'',prod(i.p)?.nombre||i.nombre||i.p,num(i.cant),num(i.precio),num(i.cant)*num(i.precio),num(i.cant)*num(i.costoU),k?'':num(v.descuento),k?'':num(v.recargo),k?'':num(v.costoPack),k?'':num(v.total),v.medio||'',v.origen==='mostrador'?'Mostrador':v.pedidoId?'Pedido':''])));
+  sheet('Ventas '+m,['Fecha','Cliente','Sabor','Cantidad','Precio','Subtotal','Costo masa','Descuento','Recargo','Costo cajas','Total venta','Cobro','Origen'],VR,{3:'#,##0',4:MON,5:MON,6:MON,7:MON,8:MON,9:MON,10:MON},[11,26,22,9,11,12,12,11,11,11,12,13,11]);
+  /* 5. Compras, gastos y consumos del mes */
+  const CR=[];arr('compras').filter(c=>ym(c.fecha)===m).sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(c=>(c.lineas||[]).forEach(l=>CR.push([dmy(c.fecha),c.proveedor||'',l.nombre||ins(l.insumo)?.nombre||l.insumo,num(l.paquetes),num(l.contenido),ins(l.insumo)?.unidad||'',num(l.paquetes)?num(l.total)/num(l.paquetes):'',num(l.total),c.medio||''])));
+  sheet('Compras '+m,['Fecha','Proveedor','Insumo','Paquetes','Contenido','Unidad','Precio unitario','Total','Medio de pago'],CR,{3:'#,##0.##',4:'#,##0.##',6:MON,7:MON},[11,22,26,10,11,8,14,12,14]);
+  sheet('Gastos '+m,['Fecha','Categoría','Concepto','Monto'],arr('gastos').filter(g=>ym(g.fecha)===m).sort((a,b)=>a.fecha.localeCompare(b.fecha)).map(g=>[dmy(g.fecha),g.categoria||'',g.concepto||'',num(g.monto)]),{3:MON},[11,18,32,12]);
+  const RR=[];arr('regalos').filter(v=>ym(v.fecha)===m).sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(v=>(v.items||[]).forEach(i=>RR.push([dmy(v.fecha),v.motivo||v.clienteNombre||v.obs||'',prod(i.p)?.nombre||i.nombre||i.p,num(i.cant),num(i.cant)*num(i.costoU)])));
+  sheet('Consumos '+m,['Fecha','Detalle','Sabor','Cantidad','Costo'],RR,{3:'#,##0',4:MON},[11,28,22,10,12]);
+  /* 6. Gastos por categoría y cobros del mes */
+  sheet('Resumen '+m,['Concepto','Importe'],[['Mes',mes],['Ventas netas',o.ventas],['Costo de lo vendido',-o.cmv],['Consumos',-o.regalos],['Gastos',-o.gastos],['Diferencias de inventario',o.difInv],['Resultado neto',o.neto],['Margen bruto',div(o.bruto,o.ventas)],['Margen neto',div(o.neto,o.ventas)],['Cobrado en efectivo',o.efe],['Cobrado por transferencia',o.tra],[''],['Gastos por categoría'],...Object.entries(o.gCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,v])],(R)=>R===8||R===9?PCT:MON,[32,16]);
+  /* la hoja Resumen va primero */
+  wb.SheetNames.unshift(wb.SheetNames.pop());
+  const out=X.write(wb,{bookType:'xlsx',type:'array'});
+  await dl.save({filename:'resultados-cookies-nyc-'+m+'.xlsx',data:new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})});
 }
 function nice(r){const p=10**Math.floor(Math.log10(r||1)),f=r/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p}
 function short(v){const a=Math.abs(v);return(v<0?'−':'')+'$'+(a>=1e6?fn(a/1e6,1)+' M':a>=1e3?fn(a/1e3,0)+' mil':fn(a))}
@@ -806,7 +843,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 17:52</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 17:57</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
