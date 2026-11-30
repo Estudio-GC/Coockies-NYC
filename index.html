@@ -321,6 +321,7 @@ function armDelete(btn,fn){if(btn.classList.contains('arm')){fn();return}btn.cla
 const prodOpts=(sel)=>prods().map(p=>`<option value="${esc(p.id)}"${p.id===sel?' selected':''}>${esc(p.nombre)}</option>`).join('');
 const insOpts=(sel)=>insList().map(p=>`<option value="${esc(p.id)}"${p.id===sel?' selected':''}>${esc(p.nombre)}</option>`).join('');
 function cliDatalist(){return`<datalist id="dlcli">${arr('clientes').sort((a,b)=>cliName(a.id).localeCompare(cliName(b.id))).map(c=>`<option value="${esc(cliName(c.id))} · ${esc(c.id)}">`).join('')}</datalist>`}
+const CLI_MOSTR='C0202';const cliMostr=()=>cli(CLI_MOSTR)?{id:CLI_MOSTR,nombre:cliName(CLI_MOSTR)}:{id:'',nombre:'Mostrador'};
 function parseCli(v){const m=String(v).match(/·\s*(C\d+)\s*$/);if(m&&cli(m[1]))return{id:m[1],nombre:cliName(m[1])};const t=String(v).trim().toLowerCase();const f=arr('clientes').find(c=>cliName(c.id).toLowerCase()===t);return f?{id:f.id,nombre:cliName(f.id)}:{id:'',nombre:String(v).trim()}}
 function csv(name,head,rows){if(!dl)return;const s=[head,...rows].map(r=>r.map(x=>{x=String(x??'');return/[";\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x}).join(';')).join('\n');dl.save({filename:name+'.csv',data:new Blob(['﻿'+s],{type:'text/csv'})}).catch(()=>{})}
 const expBtn=id=>`<button class="b g sm exp" id="${id}">Exportar CSV</button>`;
@@ -377,7 +378,7 @@ const ajustes=p=>(num(p.descuento)?`<div class="note">Descuento −${fm(p.descue
 
 V.ventas=()=>`<h1>Ventas</h1><p class="sub">Las ventas salen de los pedidos armados: solo elegís la fecha de entrega y el medio de cobro.</p>
  <div class="grid2"><div><div class="panel tint mb"><h2>Venta en mostrador</h2><p class="note">Para ventas en el momento con cookies ya hechas: descuenta cookies y cajas y, si elegís el medio de cobro, queda vendida y cobrada en un solo paso. Solo se confirma si hay stock. Para anularla usá <b>Anular</b> en "Ventas cargadas": se borra y el stock vuelve.</p><form id="fm">
-  <div class="row"><div><label for="m-c">Cliente (opcional)</label><input id="m-c" list="dlcli" autocomplete="off" placeholder="Mostrador">${cliDatalist()}</div><div><label for="m-m">Cobro</label><select id="m-m"><option value="Efectivo">Cobrar ahora · Efectivo</option><option value="Transferencia">Cobrar ahora · Transferencia</option><option value="">Cobrar después (queda armado)</option></select></div></div>
+  <div class="row"><div><label for="m-c">Cliente (vacío = ${esc(cliMostr().nombre)}${cliMostr().id?' · '+CLI_MOSTR:''})</label><input id="m-c" list="dlcli" autocomplete="off" placeholder="${esc(cliMostr().nombre)}">${cliDatalist()}</div><div><label for="m-m">Cobro</label><select id="m-m"><option value="Efectivo">Cobrar ahora · Efectivo</option><option value="Transferencia">Cobrar ahora · Transferencia</option><option value="">Cobrar después (queda armado)</option></select></div></div>
   <label>Sabor · cantidad (precio de lista)</label><div class="lines" id="m-items"></div>
   <div class="acts mb"><button type="button" class="b g sm" id="m-add">+ Agregar sabor</button></div>
   <div id="m-stk" class="mb"></div>
@@ -406,7 +407,7 @@ V.ventas.mount=()=>{
     if(!it.length)return flash(msg,'Agregá al menos un sabor',false);
     const falt=Object.entries(n).filter(([k,q])=>(st.P[k]?.teo||0)<q);
     if(falt.length)return flash(msg,'No hay cookies horneadas suficientes de: '+falt.map(([k])=>prod(k)?.nombre||k).join(', '),false);
-    const v=$('#m-c').value.trim();const c=v?parseCli(v):{id:'',nombre:'Mostrador'};const a=armado(it);
+    const v=$('#m-c').value.trim();const c=v?parseCli(v):cliMostr();const a=armado(it);
     $('#m-ok').disabled=true;
     const medio=$('#m-m').value;
     try{const pid=await save('pedidos',{fecha:today(),entrega:today(),clienteId:c.id,clienteNombre:c.nombre||'Mostrador',items:it,descuento:num($('#m-d').value),recargo:num($('#m-r').value),estado:'Armado',armado:{fecha:today(),cajas:a.cajas,pack:a.pack,costoPack:a.costoPack},obs:'Venta en mostrador',origen:'mostrador',ventaId:''});
@@ -795,7 +796,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 17:39</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 17:40</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
