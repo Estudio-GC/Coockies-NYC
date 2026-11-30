@@ -40,6 +40,8 @@ nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding-top:6px}
 nav button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px 9px;font:500 14px Inter,sans-serif;color:var(--mut);cursor:pointer;white-space:nowrap}
 nav button[aria-current=page]{color:var(--ink);border-color:var(--pink)}
 nav button:hover{color:var(--ink)}
+h1,h2,h3,nav button{text-transform:uppercase}
+nav button{letter-spacing:.02em;font-size:13px}
 #k-form,#s-form,#l-form{scroll-margin-top:140px}
 .tgl{font:600 12px Inter,sans-serif;border-radius:999px;padding:4px 10px;border:1px solid transparent;cursor:pointer;min-height:28px}.tgl.on{background:var(--oks);color:var(--ok)}.tgl.off{background:var(--soft);color:var(--mut);border-color:var(--line)}.tgl:hover{border-color:currentColor}
 .thb{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:4px;align-items:center;white-space:nowrap}.thb .arr{font-size:10px;color:var(--mut)}.thb[aria-sort=ascending] .arr,.thb[aria-sort=descending] .arr{color:var(--pink)}th.n .thb{justify-content:flex-end}
@@ -843,7 +845,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 17:59</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 18:03</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
