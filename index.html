@@ -61,6 +61,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pink);outline-of
 .lines{display:grid;gap:6px;margin-bottom:8px}
 .line{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,.9fr) minmax(0,1.7fr) auto;gap:6px;align-items:center}
 .line.c5{grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.4fr) auto}
+.line.c6{grid-template-columns:minmax(0,2.6fr) minmax(0,.8fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.4fr) auto}
+@media(min-width:960px){.grid2.wide{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}}
 button.b{font:600 14px Inter,sans-serif;border-radius:8px;padding:9px 14px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;min-height:40px}
 button.b:hover{background:var(--pink);border-color:var(--pink)}
 button.g{background:none;color:var(--ink);border-color:var(--line)}
@@ -108,7 +110,7 @@ details summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 .mt{margin-top:16px}
 .mb{margin-bottom:16px}
 .hide{display:none}
-@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.line,.line.c5{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.line select{grid-column:1/-1}.line.c5{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) auto}.bar{grid-template-columns:minmax(6em,8em) minmax(0,1fr) 3.5em}}
+@media(max-width:600px){.line.c6{grid-template-columns:repeat(4,minmax(0,1fr)) auto}.line.c6 select{grid-column:1/-1}.line.c6 input{padding-left:6px;padding-right:2px;font-size:15px}table{font-size:13px}th,td{padding:6px 4px}.line,.line.c5{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.line select{grid-column:1/-1}.line.c5{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) auto}.bar{grid-template-columns:minmax(6em,8em) minmax(0,1fr) 3.5em}}
 .nw{white-space:nowrap}
 .stackc{display:grid;gap:6px;min-width:11em}
 .stackc input,.stackc select{padding:6px 8px;font-size:15px}
@@ -527,10 +529,10 @@ V.produccion.live=()=>{
 };
 
 V.compras=()=>`<h1>Compras y gastos</h1><p class="sub">Cargá cada ticket con una línea por insumo. El precio por gramo o unidad de cada insumo se actualiza con el último ticket y recalcula los costos.</p>
- <div class="grid2"><div><div class="panel tint"><h2>Ticket de compra</h2><form id="fc">
+ <div class="grid2 wide"><div><div class="panel tint"><h2>Ticket de compra</h2><form id="fc">
  <div class="row"><div><label for="c-f">Fecha</label><input id="c-f" type="date" value="${today()}"></div><div><label for="c-pr">Proveedor</label><input id="c-pr" list="dlprov" required><datalist id="dlprov">${[...new Set(arr('compras').map(c=>c.proveedor))].map(p=>`<option value="${esc(p)}">`).join('')}</datalist></div></div>
  <div class="row"><div><label for="c-m">Medio de pago</label><select id="c-m"><option>Efectivo</option><option>Transferencia</option><option>Débito</option><option>Crédito</option></select></div></div>
- <label>Insumo · paquetes · contenido por paquete (g/ml/u) · total de la línea $</label><div class="lines" id="c-lines"></div>
+ <label>Insumo · paquetes · contenido por paquete (g/ml/u) · precio unitario $ (por paquete) · total $</label><div class="lines" id="c-lines"></div>
  <div class="acts mb"><button type="button" class="b g sm" id="c-add">+ Línea</button><span class="total" id="c-tot"></span></div>
  <div class="acts"><button class="b">Guardar ticket</button><span id="c-msg"></span></div></form></div>
  <div class="panel mt"><h2>Gasto (no va a stock)</h2><p class="note">Alquiler, luz, gas, publicidad, envíos, comisiones, etc.</p><form id="fg">
@@ -544,12 +546,15 @@ V.compras.mount=()=>{
   const L=[{insumo:insList()[0]?.id,paquetes:1,contenido:ins(insList()[0]?.id)?.presentacion||1,total:0}];
   const box=$('#c-lines');
   const tot=()=>{$('#c-tot').textContent=fm(L.reduce((s,l)=>s+num(l.total),0));box.querySelectorAll('[data-pu]').forEach(el=>{const l=L[el.dataset.pu];const nu=l.total/(l.paquetes*l.contenido||1),old=pu(l.insumo);el.innerHTML=l.total?`${fm(nu)}/${esc(ins(l.insumo)?.unidad||'u')} <span class="tag ${nu>old*1.001?'bad':nu<old*0.999?'ok':''}">${old?(nu>=old?'+':'')+fp(nu/old-1):'nuevo'}</span>`:''})};
-  const draw=()=>{box.innerHTML=L.map((l,k)=>`<div><div class="line c5"><select data-k="${k}" data-f="insumo">${insOpts(l.insumo)}</select><input data-k="${k}" data-f="paquetes" type="number" min="0" step="any" value="${l.paquetes}" aria-label="Paquetes"><input data-k="${k}" data-f="contenido" type="number" min="0" step="any" value="${l.contenido}" aria-label="Contenido"><input data-k="${k}" data-f="total" type="number" min="0" step="any" value="${l.total||''}" placeholder="$ total" aria-label="Total"><button type="button" class="x" data-del="${k}">×</button></div><div class="note" data-pu="${k}" style="text-align:right"></div></div>`).join('');tot()};
-  box.oninput=e=>{const k=e.target.dataset.k,f=e.target.dataset.f;if(k==null)return;if(f==='insumo'){L[k].insumo=e.target.value;L[k].contenido=ins(e.target.value)?.presentacion||1;draw();return}L[k][f]=num(e.target.value);tot()};
+  const draw=()=>{box.innerHTML=L.map((l,k)=>`<div><div class="line c6"><select data-k="${k}" data-f="insumo">${insOpts(l.insumo)}</select><input data-k="${k}" data-f="paquetes" type="number" min="0" step="any" value="${l.paquetes}" aria-label="Paquetes"><input data-k="${k}" data-f="contenido" type="number" min="0" step="any" value="${l.contenido}" aria-label="Contenido"><input data-k="${k}" data-f="unit" type="number" min="0" step="any" value="${l.unit||''}" placeholder="$ unitario" aria-label="Precio unitario por paquete"><input data-k="${k}" data-f="total" type="number" min="0" step="any" value="${l.total?Math.round(l.total*100)/100:''}" placeholder="$ total" aria-label="Total"><button type="button" class="x" data-del="${k}">×</button></div><div class="note" data-pu="${k}" style="text-align:right"></div></div>`).join('');tot()};
+  box.oninput=e=>{const k=e.target.dataset.k,f=e.target.dataset.f;if(k==null)return;if(f==='insumo'){L[k].insumo=e.target.value;L[k].contenido=ins(e.target.value)?.presentacion||1;draw();return}L[k][f]=num(e.target.value);const l=L[k],q=el=>box.querySelector(`[data-k="${k}"][data-f="${el}"]`);
+    if(f==='unit'||(f==='paquetes'&&l.unit)){l.total=Math.round(num(l.paquetes)*num(l.unit)*100)/100;q('total').value=l.total||''}
+    else if(f==='total'){l.unit=l.paquetes?Math.round(l.total/l.paquetes*100)/100:0;q('unit').value=l.unit||''}
+    tot()};
   box.onchange=e=>{if(e.target.dataset.f==='insumo')box.oninput(e)};
   box.onclick=e=>{const k=e.target.dataset.del;if(k!=null){L.splice(k,1);draw()}};
   $('#c-add').onclick=()=>{const i=insList()[0];L.push({insumo:i?.id,paquetes:1,contenido:i?.presentacion||1,total:0});draw()};draw();
-  $('#fc').onsubmit=async e=>{e.preventDefault();const msg=$('#c-msg');const lin=L.filter(l=>l.total>0&&l.paquetes>0&&l.contenido>0).map(l=>({...l,nombre:ins(l.insumo)?.nombre}));if(!lin.length)return flash(msg,'Completá al menos una línea con total',false);
+  $('#fc').onsubmit=async e=>{e.preventDefault();const msg=$('#c-msg');const lin=L.filter(l=>l.total>0&&l.paquetes>0&&l.contenido>0).map(({unit,...l})=>({...l,nombre:ins(l.insumo)?.nombre}));if(!lin.length)return flash(msg,'Completá al menos una línea con total',false);
     const f=$('#c-f').value;
     try{await save('compras',{fecha:f,proveedor:$('#c-pr').value,medio:$('#c-m').value,lineas:lin,total:lin.reduce((s,l)=>s+l.total,0)});
       for(const l of lin){const i=ins(l.insumo);if(i&&f>=(i.fechaPrecio||'')){await upd('insumos',i.id,{precioU:l.total/(l.paquetes*l.contenido),fechaPrecio:f,presentacion:l.contenido,precioPres:l.total/l.paquetes})}}
@@ -801,7 +806,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 17:50</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 17:52</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
