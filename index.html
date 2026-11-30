@@ -459,7 +459,7 @@ V.produccion.live=()=>{
     if(d.desarm){const p={...D.pedidos.get(d.desarm)};delete p.armado;await save('pedidos',{...p,estado:'Pendiente'},p.id)}}catch(err){console.error(err)}};
   const need={};arr('pedidos').filter(p=>p.estado==='Pendiente').forEach(p=>p.items.forEach(i=>need[i.p]=(need[i.p]||0)+i.cant));
   const rows=Object.entries(need).map(([k,q])=>{const s=Math.max(0,st.P[k]?.teo||0),p=prod(k);const falt=Math.max(0,q-s);return[p?.nombre||k,q,s,falt,p?Math.ceil(falt/(p.unidadesTanda||1)):0]}).sort((a,b)=>b[3]-a[3]);
-  $('#h-need').innerHTML=rows.length?`<table><tr><th>Sabor</th><th class="n">Pedido</th><th class="n">Stock</th><th class="n">Faltan</th><th class="n">Tandas</th></tr>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${r[1]}</td><td class="n">${fn(r[2])}</td><td class="n">${r[3]?'<b>'+r[3]+'</b>':'0'}</td><td class="n">${r[4]}</td></tr>`).join('')}</table>`:'<p class="muted">No hay pedidos pendientes.</p>';
+  $('#h-need').innerHTML=rows.length?`<table><thead><tr><th>Sabor</th><th class="n">Pedido</th><th class="n">Stock</th><th class="n">Faltan</th></tr></thead>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${r[1]}</td><td class="n">${fn(r[2])}</td><td class="n">${r[3]?'<b>'+r[3]+'</b>':'0'}</td></tr>`).join('')}</table>`:'<p class="muted">No hay pedidos pendientes.</p>';
   const m=$('#h-mes')?.value||ym(today());
   const L=arr('produccion').filter(x=>ym(x.fecha)===m).sort((a,b)=>b.fecha.localeCompare(a.fecha));
   const tu=L.reduce((s,x)=>s+x.unidades,0),tt=L.reduce((s,x)=>s+x.teoricas,0);
@@ -740,7 +740,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 29/11/2026 18:59</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 15:30</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
