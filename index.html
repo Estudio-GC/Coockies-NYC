@@ -374,8 +374,8 @@ const detalle=items=>items.map(i=>fn(i.cant)+' '+esc(prod(i.p)?.nombre||i.nombre
 const ajustes=p=>(num(p.descuento)?`<div class="note">Descuento −${fm(p.descuento)}</div>`:'')+(num(p.recargo)?`<div class="note">Recargo +${fm(p.recargo)}</div>`:'');
 
 V.ventas=()=>`<h1>Ventas</h1><p class="sub">Las ventas salen de los pedidos armados: solo elegís la fecha de entrega y el medio de cobro.</p>
- <div class="grid2"><div><div class="panel tint mb"><h2>Venta en mostrador</h2><p class="note">Para ventas en el momento con cookies ya hechas. Al confirmar queda como pedido <b>Armado</b> (descuenta cookies y cajas) y aparece abajo, listo para registrar la entrega y el cobro. Solo se confirma si hay stock.</p><form id="fm">
-  <div class="row"><div><label for="m-c">Cliente (opcional)</label><input id="m-c" list="dlcli" autocomplete="off" placeholder="Mostrador">${cliDatalist()}</div></div>
+ <div class="grid2"><div><div class="panel tint mb"><h2>Venta en mostrador</h2><p class="note">Para ventas en el momento con cookies ya hechas: descuenta cookies y cajas y, si elegís el medio de cobro, queda vendida y cobrada en un solo paso. Solo se confirma si hay stock. Para anularla usá <b>Anular</b> en "Ventas cargadas": se borra y el stock vuelve.</p><form id="fm">
+  <div class="row"><div><label for="m-c">Cliente (opcional)</label><input id="m-c" list="dlcli" autocomplete="off" placeholder="Mostrador">${cliDatalist()}</div><div><label for="m-m">Cobro</label><select id="m-m"><option value="Efectivo">Cobrar ahora · Efectivo</option><option value="Transferencia">Cobrar ahora · Transferencia</option><option value="">Cobrar después (queda armado)</option></select></div></div>
   <label>Sabor · cantidad (precio de lista)</label><div class="lines" id="m-items"></div>
   <div class="acts mb"><button type="button" class="b g sm" id="m-add">+ Agregar sabor</button></div>
   <div id="m-stk" class="mb"></div>
@@ -406,8 +406,10 @@ V.ventas.mount=()=>{
     if(falt.length)return flash(msg,'No hay stock suficiente de: '+falt.map(([k])=>prod(k)?.nombre||k).join(', '),false);
     const v=$('#m-c').value.trim();const c=v?parseCli(v):{id:'',nombre:'Mostrador'};const a=armado(it);
     $('#m-ok').disabled=true;
-    try{await save('pedidos',{fecha:today(),entrega:today(),clienteId:c.id,clienteNombre:c.nombre||'Mostrador',items:it,descuento:num($('#m-d').value),recargo:num($('#m-r').value),estado:'Armado',armado:{fecha:today(),cajas:a.cajas,pack:a.pack,costoPack:a.costoPack},obs:'Venta en mostrador',origen:'mostrador',ventaId:''});
-      mitems.splice(0,mitems.length,newItem());mdraw();$('#m-c').value='';['#m-d','#m-r'].forEach(x=>$(x).value=0);mupd();flash(msg,'Listo: quedó armado. Registrá el cobro en "Pedidos listos para entregar".')}catch(err){$('#m-ok').disabled=false;fail(err,msg)}};
+    const medio=$('#m-m').value;
+    try{const pid=await save('pedidos',{fecha:today(),entrega:today(),clienteId:c.id,clienteNombre:c.nombre||'Mostrador',items:it,descuento:num($('#m-d').value),recargo:num($('#m-r').value),estado:'Armado',armado:{fecha:today(),cajas:a.cajas,pack:a.pack,costoPack:a.costoPack},obs:'Venta en mostrador',origen:'mostrador',ventaId:''});
+      if(medio){const pd=D.pedidos.get(pid);const vid=await save('ventas',{...ventaDePedido(pd,today(),medio),origen:'mostrador'});await upd('pedidos',pid,{estado:'Entregado',ventaId:vid})}
+      mitems.splice(0,mitems.length,newItem());mdraw();$('#m-c').value='';['#m-d','#m-r'].forEach(x=>$(x).value=0);mupd();flash(msg,medio?`Venta registrada y cobrada (${medio}).`:'Listo: quedó armado. Registrá el cobro en "Pedidos listos para entregar".')}catch(err){$('#m-ok').disabled=false;fail(err,msg)}};
   const ritems=[newItem()];
   const rdraw=itemsEditor($('#r-items'),ritems,()=>{},'simple');
   $('#r-add').onclick=()=>{ritems.push(newItem());rdraw()};
@@ -423,10 +425,10 @@ V.ventas.live=()=>{
     try{const vid=await save('ventas',ventaDePedido(p,q('data-fe').value,q('data-me').value));await upd('pedidos',id,{estado:'Entregado',ventaId:vid,entrega:q('data-fe').value})}catch(err){console.error(err);e.target.disabled=false}};
   const m=$('#v-mes')?.value||ym(today());
   const L=arr('ventas').filter(v=>ym(v.fecha)===m).sort((a,b)=>(b.fecha+b.mod).localeCompare(a.fecha+a.mod));
-  $('#v-list').innerHTML=L.length?`<table><thead><tr><th>Entrega</th><th>Cliente</th><th>Detalle</th><th class="n">Total</th><th>Cobro</th><th></th></tr></thead><tbody>${L.map(v=>`<tr><td>${fd(v.fecha)}</td><td>${esc(v.clienteNombre)}</td><td>${detalle(v.items)}${ajustes(v)}</td><td class="n">${fm(v.total)}</td><td>${esc(v.medio)}</td><td><button class="b sm danger" data-dv="${esc(v.id)}" title="Anula la venta y el pedido vuelve a Armado">Anular</button></td></tr>`).join('')}<tr class="sum"><td colspan="3">${L.length} ventas</td><td class="n">${fm(L.reduce((s,v)=>s+num(v.total),0))}</td><td colspan="2"></td></tr></tbody></table>`:'<p class="muted">No hay ventas en este mes.</p>';
+  $('#v-list').innerHTML=L.length?`<table><thead><tr><th>Entrega</th><th>Cliente</th><th>Detalle</th><th class="n">Total</th><th>Cobro</th><th></th></tr></thead><tbody>${L.map(v=>`<tr><td>${fd(v.fecha)}</td><td>${esc(v.clienteNombre)}${v.origen==='mostrador'||D.pedidos.get(v.pedidoId)?.origen==='mostrador'?' <span class="tag car">mostrador</span>':''}</td><td>${detalle(v.items)}${ajustes(v)}</td><td class="n">${fm(v.total)}</td><td>${esc(v.medio)}</td><td><button class="b sm danger" data-dv="${esc(v.id)}" title="${D.pedidos.get(v.pedidoId)?.origen==='mostrador'?'Anula la venta en mostrador: se borra y el stock vuelve':'Anula la venta y el pedido vuelve a Armado'}">Anular</button></td></tr>`).join('')}<tr class="sum"><td colspan="3">${L.length} ventas</td><td class="n">${fm(L.reduce((s,v)=>s+num(v.total),0))}</td><td colspan="2"></td></tr></tbody></table>`:'<p class="muted">No hay ventas en este mes.</p>';
   const R=arr('regalos').filter(v=>ym(v.fecha)===m);
   $('#r-list').innerHTML=R.length?`<table><tr><th>Fecha</th><th>Motivo</th><th>Detalle</th><th class="n">Costo</th><th></th></tr>${R.map(r=>`<tr><td>${fd(r.fecha)}</td><td>${esc(r.motivo)}</td><td>${detalle(r.items)}</td><td class="n">${fm(r.items.reduce((s,i)=>s+i.cant*i.costoU,0)+num(r.costoPack))}</td><td><button class="b sm danger" data-dr="${esc(r.id)}">Borrar</button></td></tr>`).join('')}</table>`:'<p class="muted">Sin consumos este mes.</p>';
-  $('#v-list').onclick=e=>{const id=e.target.dataset.dv;if(id)armDelete(e.target,async()=>{const v=D.ventas.get(id);await del('ventas',id);if(v?.pedidoId&&D.pedidos.get(v.pedidoId))await upd('pedidos',v.pedidoId,{estado:'Armado',ventaId:''})})};
+  $('#v-list').onclick=e=>{const id=e.target.dataset.dv;if(id)armDelete(e.target,async()=>{const v=D.ventas.get(id);await del('ventas',id);const pd=v?.pedidoId&&D.pedidos.get(v.pedidoId);if(pd){if(pd.origen==='mostrador')await del('pedidos',pd.id);else await upd('pedidos',pd.id,{estado:'Armado',ventaId:''})}})};
   $('#r-list').onclick=e=>{const id=e.target.dataset.dr;if(id)armDelete(e.target,()=>del('regalos',id))};
 };
 
@@ -772,7 +774,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 15:45</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 15:49</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
