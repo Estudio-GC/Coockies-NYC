@@ -27,7 +27,7 @@ h1{font-size:clamp(28px,4vw,40px);font-weight:800;line-height:1.05;letter-spacin
 h2{font-size:20px;font-weight:800;margin:0 0 10px;letter-spacing:-.01em}
 h3{font-size:16px;font-weight:600;margin:0 0 8px}
 p{margin:0 0 10px}
-.wrap{max-width:1280px;margin:0 auto;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:none;margin:0 auto;padding-left:max(2vw,16px,env(safe-area-inset-left,0px));padding-right:max(2vw,16px,env(safe-area-inset-right,0px))}
 header{border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5}
 .brandbar{background:var(--brand);color:#fff}
 .checker{height:10px;background-color:var(--yel);background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2720%27 height=%2710%27%3E%3Cpath d=%27M5 0L10 5L5 10L0 5Z%27 fill=%27%23fff%27/%3E%3Cpath d=%27M15 0L20 5L15 10L10 5Z%27 fill=%27%236a4028%27/%3E%3C/svg%3E");background-size:20px 10px}
@@ -740,7 +740,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 15:30</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 15:32</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
