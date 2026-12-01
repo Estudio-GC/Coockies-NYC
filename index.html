@@ -155,7 +155,7 @@ details summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 <script>
 {
 const TABS=[['inicio','Inicio'],['pedidos','Pedidos'],['ventas','Ventas'],['produccion','Producción'],['compras','Compras y gastos'],['stock','Stock de insumos'],['stockc','Stock de cookies'],['costos','Costos y precios'],['clientes','Clientes'],['resultados','Resultados'],['config','Ajustes']];
-const COLS=['insumos','productos','clientes','ventas','pedidos','produccion','compras','gastos','regalos','conteos','horneados'];
+const COLS=['insumos','productos','clientes','ventas','pedidos','produccion','compras','gastos','regalos','conteos','horneados','historico'];
 const D={};COLS.forEach(c=>D[c]=new Map());
 let CFG={fechaBase:'2026-11-30',margenObjetivo:0.6,alicuota:0,negocio:'Cookies NYC'};
 let db=null,dl=null,tab='inicio',loaded=new Set(),dirtyTimer=null;
@@ -239,9 +239,12 @@ function mesData(m){
   IMPUT.forEach(([id])=>o.imput[id]={q:0,v:0});
   const add=(pack)=>Object.entries(pack||{}).forEach(([k,q])=>{if(o.imput[k]){o.imput[k].q+=q;o.imput[k].v+=q*pu(k)}});
   PR.forEach(p=>add(p.consumo));AR.forEach(p=>add(p.armado.pack));R.forEach(r=>add(r.pack));
+  const HI=D.historico?.get(m);o.cobHist=0;o.prodUH=num(HI?.prodU);o.hist=!!HI;
+  if(HI){o.ventas+=num(HI.ventas);o.bruto0+=num(HI.ventas);o.unid+=num(HI.unid);o.cmv+=num(HI.cmv);o.compras+=num(HI.compras);o.prodU+=num(HI.prodU);o.cobHist=num(HI.ventas);
+    Object.entries(HI.gastos||{}).forEach(([k,v])=>{o.gastos+=num(v);o.gCat[k]=(o.gCat[k]||0)+num(v)})}
   o.bruto=o.ventas-o.cmv;
   o.neto=o.bruto-o.regalos-o.gastos+o.difInv;
-  o.caja=o.efe+o.tra-o.compras-o.gastos;
+  o.caja=o.efe+o.tra+o.cobHist-o.compras-o.gastos;
   return o;
 }
 function meses(){const s=new Set([ym(today())]);['ventas','compras','gastos','produccion','regalos'].forEach(c=>arr(c).forEach(x=>x.fecha&&s.add(ym(x.fecha))));return[...s].sort().reverse()}
@@ -773,8 +776,8 @@ async function exportResultadosXlsx(m){
   const L=[['Ventas a precio de lista',o=>o.bruto0],['Descuentos',o=>-o.desc],['Recargos',o=>o.rec],['Ventas netas',o=>o.ventas],['Costo de mercaderías vendidas',o=>-o.cmv],['Resultado bruto',o=>o.bruto],['Margen bruto',o=>div(o.bruto,o.ventas),PCT],
     ['Consumos (regalos y pruebas, al costo)',o=>-o.regalos],['Gastos',o=>-o.gastos],['Diferencias de inventario',o=>o.difInv],['Resultado neto',o=>o.neto],['Margen neto',o=>div(o.neto,o.ventas),PCT],[''],
     ['Imputado automáticamente (ya incluido en el costo)'],...IMPUT.map(([k,l])=>[l,o=>o.imput[k].v]),[''],
-    ['Caja y operación'],['Cobros en efectivo',o=>o.efe],['Cobros por transferencia',o=>o.tra],['Pagos de compras',o=>-o.compras],['Pagos de gastos',o=>-o.gastos],['Flujo de caja',o=>o.caja],
-    ['Unidades vendidas',o=>o.unid,'#,##0'],['Precio promedio por unidad',o=>div(o.ventas,o.unid)],['Unidades producidas',o=>o.prodU,'#,##0'],['Rendimiento de producción',o=>div(o.prodU,o.prodTeo),PCT]];
+    ['Caja y operación'],['Cobros en efectivo',o=>o.efe],['Cobros por transferencia',o=>o.tra],['Cobros sin discriminar (histórico)',o=>o.cobHist],['Pagos de compras',o=>-o.compras],['Pagos de gastos',o=>-o.gastos],['Flujo de caja',o=>o.caja],
+    ['Unidades vendidas',o=>o.unid,'#,##0'],['Precio promedio por unidad',o=>div(o.ventas,o.unid)],['Unidades producidas',o=>o.prodU,'#,##0'],['Rendimiento de producción',o=>div(o.prodU-o.prodUH,o.prodTeo),PCT]];
   sheet('Estado de resultados',['Concepto',...M.map(fym)],L.map(([l,f])=>[l,...(f?O.map(f):[])]),(R)=>L[R-1][2]||MON,[40,...M.map(()=>14)]);
   const o=mesData(m),mes=fym(m);
   /* 2. Por sabor del mes */
@@ -792,7 +795,7 @@ async function exportResultadosXlsx(m){
   const RR=[];arr('regalos').filter(v=>ym(v.fecha)===m).sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(v=>(v.items||[]).forEach(i=>RR.push([dmy(v.fecha),v.motivo||v.clienteNombre||v.obs||'',prod(i.p)?.nombre||i.nombre||i.p,num(i.cant),num(i.cant)*num(i.costoU)])));
   sheet('Consumos '+m,['Fecha','Detalle','Sabor','Cantidad','Costo'],RR,{3:'#,##0',4:MON},[11,28,22,10,12]);
   /* 6. Gastos por categoría y cobros del mes */
-  sheet('Resumen '+m,['Concepto','Importe'],[['Mes',mes],['Ventas netas',o.ventas],['Costo de lo vendido',-o.cmv],['Consumos',-o.regalos],['Gastos',-o.gastos],['Diferencias de inventario',o.difInv],['Resultado neto',o.neto],['Margen bruto',div(o.bruto,o.ventas)],['Margen neto',div(o.neto,o.ventas)],['Cobrado en efectivo',o.efe],['Cobrado por transferencia',o.tra],[''],['Gastos por categoría'],...Object.entries(o.gCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,v])],(R)=>R===8||R===9?PCT:MON,[32,16]);
+  sheet('Resumen '+m,['Concepto','Importe'],[['Mes',mes],['Ventas netas',o.ventas],['Costo de lo vendido',-o.cmv],['Consumos',-o.regalos],['Gastos',-o.gastos],['Diferencias de inventario',o.difInv],['Resultado neto',o.neto],['Margen bruto',div(o.bruto,o.ventas)],['Margen neto',div(o.neto,o.ventas)],['Cobrado en efectivo',o.efe],['Cobrado por transferencia',o.tra],...(o.cobHist?[['Cobrado sin discriminar (histórico)',o.cobHist]]:[]),[''],['Gastos por categoría'],...Object.entries(o.gCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,v])],(R)=>R===8||R===9?PCT:MON,[32,16]);
   /* la hoja Resumen va primero */
   wb.SheetNames.unshift(wb.SheetNames.pop());
   const out=X.write(wb,{bookType:'xlsx',type:'array'});
@@ -807,22 +810,23 @@ V.resultados.live=()=>{
   let run=0;const pos=[];steps.forEach(([l,v,t])=>{if(t){pos.push([l,v,0,v,t]);run=v}else{pos.push([l,v,run,run+v]);run+=v}});
   const lo=Math.min(0,...pos.flatMap(p=>[p[2],p[3]])),hi=Math.max(1,...pos.flatMap(p=>[p[2],p[3]]));const sc=v=>(v-lo)/(hi-lo)*100;
   $('#e-wf').innerHTML=o.ventas||o.gastos||o.cmv?`<div class="wf">${pos.map(([l,v,a,b,t])=>`<div class="wr"><span class="nm">${l}</span><div class="tr">${Math.round(v)?`<div class="wb ${t?'tot':v<0?'neg':'pos'}" style="left:${sc(Math.min(a,b))}%;width:${Math.max(.4,Math.abs(sc(b)-sc(a)))}%"></div>`:''}</div><span class="vv">${t||!Math.round(v)?fm(v):(v>0?'+':'−')+fm(Math.abs(v))}</span></div>`).join('')}</div>
-   <p class="note mt">Margen bruto ${fp(o.bruto/o.ventas)} · margen neto ${fp(o.neto/o.ventas)} · cobrado ${fm(o.efe)} en efectivo y ${fm(o.tra)} por transferencia</p>`:'<p class="muted">Sin movimientos en este mes.</p>';
+   <p class="note mt">Margen bruto ${fp(o.bruto/o.ventas)} · margen neto ${fp(o.neto/o.ventas)} · cobrado ${fm(o.efe)} en efectivo y ${fm(o.tra)} por transferencia${o.cobHist?` · ${fm(o.cobHist)} sin discriminar (histórico de la planilla)`:''}</p>`:'<p class="muted">Sin movimientos en este mes.</p>';
   drawEvo();
   const M=ultimos(6),O=M.map(mesData);
   const r=(l,k,cls='',neg=false)=>`<tr class="${cls}"><td>${l}</td>${O.map(o=>`<td class="n">${typeof k==='function'?k(o):fm((neg?-1:1)*o[k])}</td>`).join('')}</tr>`;
-  $('#e-tab').innerHTML=`<table><thead><tr><th>Concepto</th>${M.map(m=>`<th class="n">${fym(m)}</th>`).join('')}</tr></thead><tbody>
+  const HM=M.filter(m=>D.historico?.has(m));
+  $('#e-tab').innerHTML=(HM.length?`<p class="note">Los meses ${HM.map(fym).join(', ')} incluyen el histórico cargado de la planilla (totales mensuales, sin pruebas ni regalos; huevos, electricidad y marketing como gastos). No tienen detalle por sabor ni por cliente.</p>`:'')+`<table><thead><tr><th>Concepto</th>${M.map(m=>`<th class="n">${fym(m)}</th>`).join('')}</tr></thead><tbody>
   ${r('Ventas a precio de lista','bruto0')}${r('Descuentos','desc','',true)}${r('Recargos','rec')}${r('<b>Ventas netas</b>','ventas','sum')}${r('Costo de mercaderías vendidas','cmv','',true)}${r('<b>Resultado bruto</b>','bruto','sum')}${r('Margen bruto',o=>fp(o.bruto/o.ventas))}
   ${r('Consumos (regalos y pruebas, al costo)','regalos','',true)}${r('Gastos','gastos','',true)}${r('Diferencias de inventario','difInv')}
   ${r('<b>Resultado neto</b>','neto','sum')}${r('Margen neto',o=>fp(o.neto/o.ventas))}
   <tr><td colspan="${M.length+1}" class="note" style="padding-top:16px">Imputado automáticamente según producción y pedidos armados (ya incluido en el costo)</td></tr>
   ${IMPUT.map(([k,l])=>r(l,o=>o.imput[k].v?fm(o.imput[k].v):'–')).join('')}
   <tr><td colspan="${M.length+1}" class="note" style="padding-top:16px">Caja y operación</td></tr>
-  ${r('Cobros en efectivo','efe')}${r('Cobros por transferencia','tra')}${r('Pagos de compras','compras','',true)}${r('Pagos de gastos','gastos','',true)}${r('<b>Flujo de caja</b>','caja','sum')}
-  ${r('Unidades vendidas',o=>fn(o.unid))}${r('Precio promedio por unidad',o=>o.unid?fm(o.ventas/o.unid):'–')}${r('Unidades producidas',o=>fn(o.prodU))}${r('Rendimiento de producción',o=>o.prodTeo?fp(o.prodU/o.prodTeo):'–')}
+  ${r('Cobros en efectivo','efe')}${r('Cobros por transferencia','tra')}${O.some(o=>o.cobHist)?r('Cobros sin discriminar (histórico)','cobHist'):''}${r('Pagos de compras','compras','',true)}${r('Pagos de gastos','gastos','',true)}${r('<b>Flujo de caja</b>','caja','sum')}
+  ${r('Unidades vendidas',o=>fn(o.unid))}${r('Precio promedio por unidad',o=>o.unid?fm(o.ventas/o.unid):'–')}${r('Unidades producidas',o=>fn(o.prodU))}${r('Rendimiento de producción',o=>o.prodTeo?fp((o.prodU-o.prodUH)/o.prodTeo):'–')}
   </tbody></table>`;
   const P=Object.entries(o.porProd).map(([k,v])=>({n:prod(k)?.nombre||k,...v})).sort((a,b)=>(b.t-b.c)-(a.t-a.c));
-  $('#e-prod').innerHTML=P.length?`<table><tr><th>Sabor</th><th class="n">Unid.</th><th class="n">Ventas</th><th class="n">Contrib.</th><th class="n">%</th></tr>${P.map(p=>`<tr><td>${esc(p.n)}</td><td class="n">${fn(p.u)}</td><td class="n">${fm(p.t)}</td><td class="n">${fm(p.t-p.c)}</td><td class="n">${fp((p.t-p.c)/p.t)}</td></tr>`).join('')}</table><p class="note">Contribución a precio de lista menos costo de masa; las cajas y los descuentos se ven en el total del mes.</p>`:'<p class="muted">Sin ventas en el mes.</p>';
+  $('#e-prod').innerHTML=P.length?`<table><tr><th>Sabor</th><th class="n">Unid.</th><th class="n">Ventas</th><th class="n">Contrib.</th><th class="n">%</th></tr>${P.map(p=>`<tr><td>${esc(p.n)}</td><td class="n">${fn(p.u)}</td><td class="n">${fm(p.t)}</td><td class="n">${fm(p.t-p.c)}</td><td class="n">${fp((p.t-p.c)/p.t)}</td></tr>`).join('')}</table><p class="note">Contribución a precio de lista menos costo de masa; las cajas y los descuentos se ven en el total del mes.</p>`:`<p class="muted">${o.hist?'Este mes viene del histórico de la planilla, que no tiene detalle por sabor.':'Sin ventas en el mes.'}</p>`;
   const C=Object.entries(o.porCli).sort((a,b)=>b[1]-a[1]).slice(0,10);
   $('#e-cli').innerHTML=C.length?`<table>${C.map(([k,v])=>`<tr><td>${esc(cli(k)?cliName(k):k)}</td><td class="n">${fm(v)}</td></tr>`).join('')}</table>`:'<p class="muted">Sin ventas en el mes.</p>';
 };
@@ -845,7 +849,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 30/11/2026 18:03</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 01/12/2026 11:39</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
