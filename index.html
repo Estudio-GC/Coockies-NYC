@@ -363,12 +363,14 @@ V.inicio=()=>{
   const neg=insList().filter(i=>i.controla!==false&&st.I[i.id]?.teo<0);
   const rows=Object.entries(o.porProd).map(([k,v])=>({n:prod(k)?.nombre||k,u:v.u})).sort((a,b)=>b.u-a.u);
   const mx=Math.max(1,...rows.map(r=>r.u));
-  const hoy=today(),PH=pend.filter(p=>p.entrega===hoy),atr=pend.filter(p=>p.entrega&&p.entrega<hoy).length;
+  const hoy=today(),PH=pend.filter(p=>p.entrega===hoy),VEN=pend.filter(p=>p.entrega&&p.entrega<hoy).sort((a,b)=>a.entrega.localeCompare(b.entrega)),atr=VEN.length;
+  const dias=f=>Math.round((new Date(hoy+'T12:00')-new Date(f+'T12:00'))/864e5);
   const H={};PH.forEach(p=>(p.items||[]).forEach(i=>{const h=H[i.p]||(H[i.p]={tot:0,arm:0,pen:0});h.tot+=num(i.cant);if(p.estado==='Armado')h.arm+=num(i.cant);else h.pen+=num(i.cant)}));
   const HR=Object.entries(H).map(([k,h])=>{const sk=Math.max(0,st.P[k]?.teo||0),hl=Math.max(0,st.P[k]?.hel||0);const falta=Math.max(0,h.pen-sk);return{n:prod(k)?.nombre||k,...h,sk,hl,falta,elab:Math.max(0,falta-hl)}}).sort((a,b)=>b.falta-a.falta||a.n.localeCompare(b.n));
   const HT=HR.reduce((t,r)=>{['tot','arm','pen','falta','elab'].forEach(k=>t[k]+=r[k]);return t},{tot:0,arm:0,pen:0,falta:0,elab:0});
   const ult=arr('ventas').sort((a,b)=>(b.fecha+b.mod).localeCompare(a.fecha+a.mod)).slice(0,6);
   return`<h1>${esc(fym(m))}</h1><p class="sub">Resumen del mes en curso. Todo se calcula con lo que cargás en cada pestaña.</p>
+  ${VEN.length?`<div class="err mb" role="alert"><b>⚠ ${VEN.length} pedido${VEN.length===1?'':'s'} con fecha de entrega vencida.</b> Entregalo${VEN.length===1?'':'s'} o cambiá la fecha en <a href="#pedidos">Pedidos</a>.<ul style="margin:6px 0 0;padding-left:18px">${VEN.map(p=>`<li>${esc(p.clienteNombre||'Sin cliente')} · vencía el ${fd(p.entrega)} (hace ${dias(p.entrega)} día${dias(p.entrega)===1?'':'s'}) · ${esc(p.estado)} · ${fn((p.items||[]).reduce((s,i)=>s+num(i.cant),0))} u · ${fm(pedTotal(p))}</li>`).join('')}</ul></div>`:''}
   <div class="hero"><div class="panel tint"><div class="note">Ventas del mes</div><div class="big">${fm(o.ventas)}</div>
    <p class="mt">${fn(o.unid)} unidades en ${o.nVentas} ventas · margen bruto <b>${fp(o.bruto/o.ventas)}</b></p>
    <div class="kpis" style="grid-template-columns:1fr 1fr;margin:14px 0 0"><div class="kpi"><div class="l">Efectivo</div><div class="v">${fm(o.efe)}</div></div><div class="kpi"><div class="l">Transferencia</div><div class="v">${fm(o.tra)}</div></div>
@@ -857,7 +859,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 01/12/2026 12:54</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 04/12/2026 12:30</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
