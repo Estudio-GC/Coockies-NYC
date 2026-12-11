@@ -482,7 +482,7 @@ V.pedidos.live=()=>{
 
 V.produccion=()=>`<h1>Producción</h1><p class="sub">Elaborar, hornear, armar pedidos y controlar el rendimiento. Cada elaboración descuenta ingredientes y pasa las cookies a la heladera; cada horneado pasa cookies de la heladera a horneadas (las únicas que se venden); cada pedido armado descuenta cookies horneadas, cajas, papel parafinado y stickers.</p>
  <div class="grid2 even mb"><div class="panel"><h2>Pedidos por armar</h2><div id="h-ped" class="scroll"></div></div>
- <div class="panel"><h2>Qué hay que hornear y elaborar</h2><p class="note">Pedidos pendientes contra cookies horneadas y en heladera.</p><div id="h-need" class="scroll"></div></div></div>
+ <div class="panel"><h2>Qué hay que hornear y elaborar</h2><div class="flex mb" style="align-items:center"><label for="h-hasta" style="margin:0">Entregas hasta</label><input id="h-hasta" type="date" style="width:auto"><button type="button" class="b g sm" id="h-hoy">Hoy</button><button type="button" class="b g sm" id="h-todas">Todas</button></div><p class="note" id="h-fnote">Todos los pedidos pendientes contra cookies horneadas y en heladera.</p><div id="h-need" class="scroll"></div></div></div>
  <div class="grid2 mb"><div class="panel tint"><h2>Hornear (heladera → horneadas)</h2><form id="fo">
  <div class="row"><div><label for="o-f">Fecha</label><input id="o-f" type="date" value="${today()}"></div><div><label for="o-p">Sabor</label><select id="o-p">${prodOpts()}</select></div></div>
  <div class="row"><div><label for="o-u">Unidades horneadas</label><input id="o-u" type="number" min="1" step="1" required></div><div><label for="o-o">Observaciones</label><input id="o-o"></div></div>
@@ -503,6 +503,7 @@ V.produccion.mount=()=>{
   $('#fh').onsubmit=async e=>{e.preventDefault();const msg=$('#h-msg');const p=prod($('#h-p').value),t=num($('#h-t').value);const teo=t*(p.unidadesTanda||1);const u=$('#h-u').value===''?teo:num($('#h-u').value);
     try{await save('produccion',{fecha:$('#h-f').value,producto:p.id,nombre:p.nombre,tandas:t,unidades:u,teoricas:teo,consumo:consumoTandas(p,t),costoTotal:costo(p).masa*teo,obs:$('#h-o').value});$('#h-u').value='';$('#h-o').value='';flash(msg,'Elaboración guardada')}catch(err){fail(err,msg)}};
   $('#h-mes').onchange=V.produccion.live;
+  $('#h-hasta').onchange=V.produccion.live;$('#h-hoy').onclick=()=>{$('#h-hasta').value=today();V.produccion.live()};$('#h-todas').onclick=()=>{$('#h-hasta').value='';V.produccion.live()};
   const ostk=()=>{const st=stock(),r=st.P[$('#o-p').value];if(!r)return;const u=num($('#o-u').value);
     $('#o-stk').innerHTML=`<span class="tag ${u>r.hel?'bad':'ok'}">En heladera: ${fn(r.hel)}</span> <span class="tag">Horneadas: ${fn(r.teo)}</span>${u>r.hel?'<div class="warn mt">Supera lo que figura en heladera. Se guarda igual, pero la heladera queda negativa: corregila con un conteo físico en Stock de cookies.</div>':''}`};
   ['#o-p','#o-u'].forEach(s=>$(s).oninput=ostk);ostk();V.produccion.ostk=ostk;
@@ -522,9 +523,11 @@ V.produccion.live=()=>{
   $('#h-ped').onclick=async e=>{const d=e.target.dataset;try{
     if(d.arm){const p=D.pedidos.get(d.arm);const a=armado(p.items);await upd('pedidos',p.id,{estado:'Armado',armado:{fecha:today(),cajas:a.cajas,pack:a.pack,costoPack:a.costoPack}})}
     if(d.desarm){const p={...D.pedidos.get(d.desarm)};delete p.armado;await save('pedidos',{...p,estado:'Pendiente'},p.id)}}catch(err){console.error(err)}};
-  const need={};arr('pedidos').filter(p=>p.estado==='Pendiente').forEach(p=>p.items.forEach(i=>need[i.p]=(need[i.p]||0)+i.cant));
+  const hasta=$('#h-hasta')?.value||'';const PP=arr('pedidos').filter(p=>p.estado==='Pendiente'),PF=hasta?PP.filter(p=>p.entrega&&p.entrega<=hasta):PP,sinF=hasta?PP.filter(p=>!p.entrega).length:0;
+  if($('#h-fnote'))$('#h-fnote').textContent=hasta?`Pedidos pendientes con entrega hasta el ${fd(hasta)} (${PF.length} de ${PP.length})${sinF?`. Quedan afuera ${sinF} sin fecha de entrega`:''}.`:'Todos los pedidos pendientes contra cookies horneadas y en heladera.';
+  const need={};PF.forEach(p=>p.items.forEach(i=>need[i.p]=(need[i.p]||0)+i.cant));
   const rows=Object.entries(need).map(([k,q])=>{const s=Math.max(0,st.P[k]?.teo||0),h=Math.max(0,st.P[k]?.hel||0),p=prod(k);const falt=Math.max(0,q-s);return[p?.nombre||k,q,s,h,falt,Math.max(0,falt-h)]}).sort((a,b)=>b[4]-a[4]||b[5]-a[5]);
-  $('#h-need').innerHTML=rows.length?`<table><thead><tr><th>Sabor</th><th class="n">Pedido</th><th class="n">Horneadas</th><th class="n">Heladera</th><th class="n">A hornear</th><th class="n">A elaborar</th></tr></thead>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${r[1]}</td><td class="n">${fn(r[2])}</td><td class="n">${fn(r[3])}</td><td class="n">${r[4]?'<b>'+r[4]+'</b>':'0'}</td><td class="n">${r[5]?'<span class="tag bad">'+r[5]+'</span>':'0'}</td></tr>`).join('')}</table>`:'<p class="muted">No hay pedidos pendientes.</p>';
+  $('#h-need').innerHTML=rows.length?`<table><thead><tr><th>Sabor</th><th class="n">Pedido</th><th class="n">Horneadas</th><th class="n">Heladera</th><th class="n">A hornear</th><th class="n">A elaborar</th></tr></thead>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${r[1]}</td><td class="n">${fn(r[2])}</td><td class="n">${fn(r[3])}</td><td class="n">${r[4]?'<b>'+r[4]+'</b>':'0'}</td><td class="n">${r[5]?'<span class="tag bad">'+r[5]+'</span>':'0'}</td></tr>`).join('')}</table>`:`<p class="muted">${hasta?'No hay pedidos pendientes con entrega hasta esa fecha.':'No hay pedidos pendientes.'}</p>`;
   const m=$('#h-mes')?.value||ym(today());
   const L=arr('produccion').filter(x=>ym(x.fecha)===m).sort((a,b)=>b.fecha.localeCompare(a.fecha));
   const tu=L.reduce((s,x)=>s+x.unidades,0),tt=L.reduce((s,x)=>s+x.teoricas,0);
@@ -859,7 +862,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 04/12/2026 12:30</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 11/12/2026 16:44</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
