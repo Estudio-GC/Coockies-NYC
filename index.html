@@ -40,6 +40,7 @@ nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding-top:6px}
 nav button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px 9px;font:500 14px Inter,sans-serif;color:var(--mut);cursor:pointer;white-space:nowrap}
 nav button[aria-current=page]{color:var(--ink);border-color:var(--pink)}
 nav button:hover{color:var(--ink)}
+.panel.editing{outline:2px solid var(--s1);outline-offset:-2px}
 h1,h2,h3,nav button{text-transform:uppercase}
 nav button{letter-spacing:.02em;font-size:13px}
 #k-form,#s-form,#l-form{scroll-margin-top:140px}
@@ -447,7 +448,7 @@ V.ventas.live=()=>{
 };
 
 V.pedidos=()=>`<h1>Pedidos</h1><p class="sub">Todo pedido nuevo entra como Pendiente, a precio de lista. Se arma en Producción y se cobra en Ventas.</p>
- <div class="grid2"><div class="panel tint"><h2>Nuevo pedido</h2><form id="fp">
+ <div class="grid2"><div class="panel tint" id="p-box"><h2 id="p-tit">Nuevo pedido</h2><div id="p-edn"></div><form id="fp">
  <div class="row"><div><label for="p-c">Cliente</label><input id="p-c" list="dlcli" required autocomplete="off" placeholder="Nombre y apellido">${cliDatalist()}<div class="note" id="p-cn"></div></div><div><label for="p-e">Entrega prevista</label><input id="p-e" type="date" value="${today()}"></div></div>
  <label>Sabor · cantidad (precio de lista)</label><div class="lines" id="p-items"></div>
  <div class="acts mb"><button type="button" class="b g sm" id="p-add">+ Agregar sabor</button></div>
@@ -455,7 +456,7 @@ V.pedidos=()=>`<h1>Pedidos</h1><p class="sub">Todo pedido nuevo entra como Pendi
  <div class="row"><div><label for="p-d">Descuento $</label><input id="p-d" type="number" min="0" step="1" value="0"></div><div><label for="p-r">Recargo $</label><input id="p-r" type="number" min="0" step="1" value="0"></div></div>
  <div class="tot" id="p-tot"></div>
  <div class="mb"><label for="p-o">Observaciones (dirección, horario)</label><input id="p-o"></div>
- <div class="acts"><button class="b">Guardar pedido</button><span id="p-msg"></span></div></form></div>
+ <div class="acts"><button class="b" id="p-ok">Guardar pedido</button><button type="button" class="b g" id="p-cancel" hidden>Cancelar edición</button><span id="p-msg"></span></div></form></div>
  <div class="panel"><div class="flex mb"><h2 style="margin:0">Pedidos</h2><select id="p-fil" style="width:auto"><option value="abiertos">Abiertos</option><option value="Pendiente">Pendientes</option><option value="Armado">Armados</option><option value="Entregado">Entregados</option><option value="todos">Todos</option></select></div><div id="p-list" class="scroll"></div></div></div>`;
 V.pedidos.mount=()=>{
   const items=[newItem()];
@@ -465,19 +466,35 @@ V.pedidos.mount=()=>{
   ['#p-d','#p-r'].forEach(s=>$(s).oninput=upd2);
   $('#p-add').onclick=()=>{items.push(newItem());draw()};
   $('#p-c').oninput=e=>{const c=parseCli(e.target.value);$('#p-cn').textContent=c.id?`Cliente ${c.id}`:(c.nombre?'Cliente nuevo: se agrega al padrón al guardar':'')};
-  $('#fp').onsubmit=async e=>{e.preventDefault();const msg=$('#p-msg');const it=items.filter(i=>i.cant>0&&i.p).map(i=>({p:i.p,cant:i.cant,precio:prod(i.p)?.precio||0}));if(!it.length)return flash(msg,'Agregá al menos un sabor',false);
+  let editId=null;
+  const limpiar=()=>{editId=null;items.splice(0,items.length,newItem());draw();['#p-c','#p-o'].forEach(s=>$(s).value='');$('#p-e').value=today();['#p-d','#p-r'].forEach(s=>$(s).value=0);$('#p-cn').textContent='';
+    $('#p-tit').textContent='Nuevo pedido';$('#p-edn').innerHTML='';$('#p-ok').textContent='Guardar pedido';$('#p-cancel').hidden=true;$('#p-box').classList.remove('editing');upd2()};
+  V.pedidos.editar=id=>{const p=D.pedidos.get(id);if(!p)return;editId=id;
+    items.splice(0,items.length,...(p.items||[]).map(i=>({p:i.p,cant:num(i.cant),precio:num(i.precio)||prod(i.p)?.precio||0})));if(!items.length)items.push(newItem());draw();
+    $('#p-c').value=p.clienteId&&cli(p.clienteId)?cliName(p.clienteId)+' · '+p.clienteId:(p.clienteNombre||'');$('#p-c').oninput({target:$('#p-c')});
+    $('#p-e').value=p.entrega||'';$('#p-d').value=num(p.descuento);$('#p-r').value=num(p.recargo);$('#p-o').value=p.obs||'';
+    $('#p-tit').textContent='Editar pedido';$('#p-ok').textContent='Guardar cambios';$('#p-cancel').hidden=false;$('#p-box').classList.add('editing');
+    $('#p-edn').innerHTML=`<p class="note">Estás editando el pedido de <b>${esc(p.clienteNombre||'')}</b> (${esc(p.estado)}).${!p.entrega&&p.entregaTxt?` Entrega cargada como texto: “${esc(p.entregaTxt)}”; si elegís una fecha, la reemplaza.`:''}${p.estado==='Armado'?' Ya está armado: si cambiás sabores o cantidades, se recalculan las cajas y el stock.':''} Los sabores que ya estaban mantienen su precio.</p>`;
+    upd2();$('#p-box').scrollIntoView({behavior:'smooth',block:'start'});$('#p-c').focus({preventScroll:true})};
+  $('#p-cancel').onclick=limpiar;
+  $('#fp').onsubmit=async e=>{e.preventDefault();const msg=$('#p-msg');const it=items.filter(i=>i.cant>0&&i.p).map(i=>({p:i.p,cant:i.cant,precio:(editId?num(i.precio):0)||prod(i.p)?.precio||0}));if(!it.length)return flash(msg,'Agregá al menos un sabor',false);
     let c=parseCli($('#p-c').value);
     try{if(!c.id&&c.nombre){const [n,...a]=c.nombre.split(' ');const id=nextClientId();await save('clientes',{nombre:n,apellido:a.join(' '),tel:'',ig:'',obs:'Alta desde pedido'},id);c={id,nombre:c.nombre}}
-      await save('pedidos',{fecha:today(),entrega:$('#p-e').value,clienteId:c.id,clienteNombre:c.nombre,items:it,descuento:num($('#p-d').value),recargo:num($('#p-r').value),estado:'Pendiente',obs:$('#p-o').value,ventaId:''});
-      items.splice(0,items.length,newItem());draw();['#p-c','#p-o'].forEach(s=>$(s).value='');['#p-d','#p-r'].forEach(s=>$(s).value=0);$('#p-cn').textContent='';upd2();flash(msg,'Pedido guardado como Pendiente')}catch(err){fail(err,msg)}};
+      if(editId){const o=D.pedidos.get(editId);if(!o)throw new Error('El pedido ya no existe');if(o.estado==='Entregado')throw new Error('El pedido ya fue entregado: no se puede editar');
+        const d={...o,entrega:$('#p-e').value||o.entrega||'',clienteId:c.id,clienteNombre:c.nombre,items:it,descuento:num($('#p-d').value),recargo:num($('#p-r').value),obs:$('#p-o').value};
+        if($('#p-e').value)delete d.entregaTxt;
+        if(o.estado==='Armado'&&o.armado){const a=armado(it);d.armado={...o.armado,cajas:a.cajas,pack:a.pack,costoPack:a.costoPack}}
+        await save('pedidos',d,editId);limpiar();flash(msg,'Cambios guardados')}
+      else{await save('pedidos',{fecha:today(),entrega:$('#p-e').value,clienteId:c.id,clienteNombre:c.nombre,items:it,descuento:num($('#p-d').value),recargo:num($('#p-r').value),estado:'Pendiente',obs:$('#p-o').value,ventaId:''});
+        limpiar();flash(msg,'Pedido guardado como Pendiente')}}catch(err){fail(err,msg)}};
   $('#p-fil').onchange=V.pedidos.live;
 };
 const TG={Pendiente:'pink',Armado:'car',Entregado:'ok'};
 V.pedidos.live=()=>{
   const f=$('#p-fil')?.value||'abiertos';
   const L=arr('pedidos').filter(p=>f==='todos'||(f==='abiertos'?p.estado!=='Entregado':p.estado===f)).sort((a,b)=>(a.entrega||'').localeCompare(b.entrega||''));
-  $('#p-list').innerHTML=L.length?`<table><thead><tr><th>Entrega</th><th>Cliente</th><th>Detalle</th><th class="n">Total</th><th>Estado</th><th></th></tr></thead>${L.map(p=>`<tr><td>${p.entrega?fd(p.entrega):esc(p.entregaTxt||'')}</td><td>${esc(p.clienteNombre)}${p.obs?`<div class="note">${esc(p.obs)}</div>`:''}</td><td>${detalle(p.items)}${ajustes(p)}${p.armado?`<div class="note">${p.armado.cajas} caja${p.armado.cajas===1?'':'s'}</div>`:''}</td><td class="n">${fm(pedTotal(p))}</td><td><span class="tag ${TG[p.estado]||''}">${esc(p.estado)}</span></td><td>${p.estado!=='Entregado'||!(p.ventaId&&D.ventas.has(p.ventaId))?`<button class="b sm danger" data-dp="${esc(p.id)}">Borrar</button>`:'<span class="note nw" title="Primero anulá la venta en la pestaña Ventas">Con venta</span>'}</td></tr>`).join('')}</table>`:'<p class="muted">No hay pedidos con ese filtro.</p>';
-  $('#p-list').onclick=e=>{const d=e.target.dataset;if(d.dp)armDelete(e.target,()=>del('pedidos',d.dp))};
+  $('#p-list').innerHTML=L.length?`<table><thead><tr><th>Entrega</th><th>Cliente</th><th>Detalle</th><th class="n">Total</th><th>Estado</th><th></th></tr></thead>${L.map(p=>`<tr><td>${p.entrega?fd(p.entrega):esc(p.entregaTxt||'')}</td><td>${esc(p.clienteNombre)}${p.obs?`<div class="note">${esc(p.obs)}</div>`:''}</td><td>${detalle(p.items)}${ajustes(p)}${p.armado?`<div class="note">${p.armado.cajas} caja${p.armado.cajas===1?'':'s'}</div>`:''}</td><td class="n">${fm(pedTotal(p))}</td><td><span class="tag ${TG[p.estado]||''}">${esc(p.estado)}</span></td><td class="nw">${p.estado!=='Entregado'?`<button class="b g sm" data-ep="${esc(p.id)}">Editar</button> `:''}${p.estado!=='Entregado'||!(p.ventaId&&D.ventas.has(p.ventaId))?`<button class="b sm danger" data-dp="${esc(p.id)}">Borrar</button>`:'<span class="note nw" title="Primero anulá la venta en la pestaña Ventas">Con venta</span>'}</td></tr>`).join('')}</table>`:'<p class="muted">No hay pedidos con ese filtro.</p>';
+  $('#p-list').onclick=e=>{const d=e.target.dataset;if(d.ep)V.pedidos.editar(d.ep);if(d.dp)armDelete(e.target,()=>del('pedidos',d.dp))};
 };
 
 V.produccion=()=>`<h1>Producción</h1><p class="sub">Elaborar, hornear, armar pedidos y controlar el rendimiento. Cada elaboración descuenta ingredientes y pasa las cookies a la heladera; cada horneado pasa cookies de la heladera a horneadas (las únicas que se venden); cada pedido armado descuenta cookies horneadas, cajas, papel parafinado y stickers.</p>
@@ -862,7 +879,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 11/12/2026 16:47</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 12/12/2026 19:30</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
