@@ -80,7 +80,8 @@ button.danger.arm{background:var(--bad);color:#fff}
 .scroll{overflow:auto;max-height:max(320px,calc(100vh - var(--hh,110px) - 140px))}
 .scroll thead th{position:sticky;top:0;z-index:2;background:var(--bg)}
 .panel.tint .scroll thead th{background:var(--soft)}
-.scroll tr.sum td{position:sticky;bottom:0;z-index:1;background:var(--bg)}
+.scroll tr.sum td{position:sticky;bottom:0;z-index:1}
+tr.sum td{background:var(--cars)!important}
 .panel:not(.tint) table:not(.scroll table) thead th{position:sticky;top:var(--hh,110px);z-index:2;background:var(--bg)}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th{font-weight:600;color:var(--mut);text-align:left;border-bottom:1px solid var(--ink);padding:7px 8px;white-space:nowrap;font-size:13px}
@@ -882,7 +883,7 @@ V.config=()=>`<h1>Ajustes</h1><p class="sub">Parámetros generales y supuestos d
  <li>Cobros solo en efectivo o transferencia. Sin combos ni box. Sin análisis tributario.</li></ul></div></div>
  <div class="panel mb" style="margin-top:16px"><h2>Cuenta y respaldo</h2><p class="note">Sesión iniciada como <b>${esc(USER?.email||'')}</b>. Los datos se guardan en tu base de Supabase y se ven igual desde la computadora y el celular.</p>
  <div class="flex"><button class="b g" id="a-exp">Descargar respaldo</button><button class="b g" id="a-impb" type="button">Importar respaldo…</button><input id="a-imp" type="file" accept=".json,application/json" hidden><button class="b g" id="a-out">Cerrar sesión</button></div>
- <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 12/12/2026 19:35</p><div id="a-rmsg"></div></div>`;
+ <p class="note">Importar agrega o reemplaza registros con el mismo ID; no borra los que no están en el archivo. · Versión de la app: 12/12/2026 19:39</p><div id="a-rmsg"></div></div>`;
 V.config.mount=()=>{$('#a-exp').onclick=()=>exportarRespaldo();$('#a-impb').onclick=()=>$('#a-imp').click();$('#a-imp').onchange=e=>{const f=e.target.files[0];if(f)importarRespaldo(f,$('#a-rmsg'))};$('#a-out').onclick=async()=>{await SB.auth.signOut();location.reload()};$('#fa').onsubmit=async e=>{e.preventDefault();CFG={...CFG,fechaBase:$('#a-b').value};try{await db.doc('config/general').set({...CFG});flash($('#a-msg'),'Ajustes guardados')}catch(err){fail(err,$('#a-msg'))}}};
 
 
